@@ -480,7 +480,13 @@ def _repair_initial_candidate(
 
     return best_attempt
 
-
+'''
+this main agent loop:
+- builds prompts (contains body of Triton kernel, tensor shapes, compile time values, PTX entry template, GPU target and launch info)
+- calls the model
+- sends candidates to PTX Gym
+- decides which results to keep 
+'''
 def run_agent_loop(
     kernel_name,
     *,
@@ -544,6 +550,7 @@ def run_agent_loop(
         if loaded_autotune_metrics is not None
         else autotune_metrics(evaluator.operator)
     )
+    # gets the baseline PTX text 
     triton_generated_ptx = dump_kernel_ptx(evaluator.operator)
     if not triton_generated_ptx:
         raise RuntimeError(f"Triton did not produce PTX for {kernel_name}.")
