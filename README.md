@@ -100,16 +100,21 @@ allocation, descriptor and metadata. The marker `; <AMDGCN_BODY>` replaces the
 instructions. The prompt also includes the Triton source, argument offsets,
 shapes, compile-time constants, LDS budget and launch dimensions.
 
-With the provider key set, run the initial generation and verification.
+For verification, install [rocjitsu](https://rocm.github.io/rocm-systems/rocjitsu/building/)
+as described below and set your provider key. This example enables both the
+static wait check and the optional race detector.
 
 ```bash
-.venv/bin/python -m agent AddFloat16Kernel --provider openai --max-tool-rounds 0
+ROCJITSU_RACECHECK="${ROCJITSU_RACECHECK:-$PWD/.venv/bin/rocjitsu}" \
+  .venv/bin/python -m agent SigmoidFloat16Kernel --provider openai \
+  --model gpt-6.1-sol --reasoning-effort high --max-tool-rounds 0 --max-budget 10
 ```
 
 The model supplies just the body in the JSON field `ptx` for both
 `launch_verifier` and the initial answer. The agent inserts it into the same
 template for each evaluation. PTX Gym assembles the module into an HSACO,
-checks outputs against Triton and times correct candidates. The launch uses
+runs the enabled checks, compares outputs with Triton and times correct
+candidates. The launch uses
 the original tuning configuration and the device's wavefront size. The
 verified module is saved as `final_candidate.amdgcn`. Further optimization
 rounds edit the complete module. Saved candidate JSON also holds the full
@@ -119,6 +124,51 @@ The AMD path disables PTX and NCU skills, profiling and Compute Sanitizer.
 Run generated GPU code only in a trusted, isolated environment.
 `extract_ptx` writes AMDGCN to `triton_generated_ptx/amdgcn/`. See the
 [PTX Gym README](ptx_gym/README.md#amd-gpus) for the candidate format.
+
+#### AMD verification
+
+1. [rj_waitcheck](https://rocm.github.io/rocm-systems/rocjitsu/waitcheck/)
+   checks the linked HSACO for unresolved memory dependencies by default.
+   The model receives the producer, consumer, instruction offsets and
+   required counter value for each reported hazard.
+2. Set `ROCJITSU_RACECHECK` to the rocjitsu executable to enable the
+   [race detector](https://rocm.github.io/rocm-systems/rocjitsu/race-detector/).
+   It simulates one launch on CPU using the original grid and tuning
+   configuration. This step can be expensive. The integration supports
+   `gfx942` and `gfx950`. It checks for a dispatch of the candidate symbol
+   and a completed race summary.
+3. A hazard, timeout, missing tool or incomplete check stops the candidate
+   before native execution. The agent records `sanitizer_report` in its
+   evaluation traces and final JSON. Only candidates passing the enabled
+   checks proceed to randomized numerical verification and GPU benchmarking.
+
+These checks cover modeled waits and observed register or LDS conflicts.
+They do not prove equivalence or check all global memory bounds and
+uninitialized reads. `--disable-sanitizer` bypasses both rocjitsu checks
+while keeping the numerical comparison.
+
+For a source build with GCC 13, use `emulation/rocjitsu` and `runtimes/api-headers`
+from the same [ROCm revision](https://github.com/ROCm/rocm-systems/tree/12e7b45cdf696f3a320ed7e271d6cf7d76af2603/emulation/rocjitsu).
+With the checkout in `tmp/rocm-systems`, run the following from the TAIC root.
+
+```bash
+uv pip install --python .venv/bin/python ninja
+export PATH="$PWD/.venv/bin:$PATH"
+cmake -S tmp/rocm-systems/emulation/rocjitsu -B tmp/rj-build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+  -DCMAKE_CXX_FLAGS="-Wno-error=maybe-uninitialized" \
+  -DCMAKE_CXX_FLAGS_RELEASE="-O1 -DNDEBUG" \
+  -DPython3_EXECUTABLE="$PWD/.venv/bin/python"
+cmake --build tmp/rj-build -j 8 --target rj_waitcheck
+export RJ_WAITCHECK="$PWD/tmp/rj-build/tools/rj_waitcheck"
+
+# Optional simulated race check
+cmake --build tmp/rj-build -j 8 --target rocjitsu_bin rocjitsu_shared rocjitsu_plugin_race_so
+export ROCJITSU_RACECHECK="$PWD/tmp/rj-build/tools/rocjitsu/rocjitsu"
+```
+
+Keep the build directory intact when using these paths. For an installation
+in the virtual environment, use the paths under `.venv/bin` instead.
 
 ### Environment variables
 
@@ -131,7 +181,9 @@ Gym while it evaluates a candidate.
 | `ANTHROPIC_API_KEY` | `--provider anthropic`. |
 | `OPENROUTER_API_KEY` | `--provider openrouter`. |
 | `OPENAI_BASE_URL` | Optional. Points the OpenAI provider at an OpenAI-compatible endpoint. |
-| `PTX_MEMORY_SANITIZER` | Path to `compute-sanitizer`. Required unless you pass `--disable-sanitizer`. |
+| `PTX_MEMORY_SANITIZER` | NVIDIA Compute Sanitizer path. Required on NVIDIA unless disabled. |
+| `RJ_WAITCHECK` | AMD static checker executable. Defaults to `rj_waitcheck` on PATH or beside the Python interpreter. |
+| `ROCJITSU_RACECHECK` | Optional AMD simulator executable. Setting it enables race detection. |
 | `NCU_PATH` | Path to `ncu`. Without it, planning falls back to source-only hypotheses. |
 
 ```bash
@@ -264,7 +316,7 @@ local tools.
 | `--disable-ptx-skill` | Do not provide the PTX ISA reference skill. |
 | `--disable-ncu-skill` | Do not provide the Nsight Compute diagnosis skill. |
 | `--disable-ncu-report` | Do not profile; plan from source only. |
-| `--disable-sanitizer` | Skip `compute-sanitizer` before correctness checks. |
+| `--disable-sanitizer` | Skip rocjitsu on AMD or Compute Sanitizer on NVIDIA. |
 
 With an NCU report, improvement plans cite only metrics present in the
 report. Without one, the planner proposes one to three hypotheses from the

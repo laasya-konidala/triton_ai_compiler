@@ -6,6 +6,7 @@ from math import isfinite
 from pathlib import Path
 from time import perf_counter
 
+from ptx_gym.evaluation.amd_sanitizer import rocjitsu_tools
 from ptx_gym.helpers.environment import (
     get_assembly_kind,
     get_assembly_name,
@@ -519,10 +520,12 @@ def run_agent_loop(
             "Use only one of --start-json or --start-triton-generated-ptx."
         )
     if is_amd_backend():
-        # The PTX and Nsight Compute skills, ncu, and compute-sanitizer are
-        # NVIDIA-only.
         disable_ncu_skill = disable_ptx_skill = True
-        disable_ncu_report = disable_sanitizer = True
+        disable_ncu_report = True
+        if not prompt_only and not disable_sanitizer:
+            _, race = rocjitsu_tools()
+            checks = "rj_waitcheck + rocjitsu race" if race else "rj_waitcheck"
+            print(f"=== AMD verification enabled: {checks} ===", flush=True)
 
     trace_path = create_trace_directory(
         trace_path,
@@ -799,6 +802,8 @@ def run_agent_loop(
         final_payload["speedup"] = best_evaluation.speedup_vs_triton
         final_payload["p50"] = best_evaluation.p50
         final_payload["autotune_metrics"] = run_autotune_metrics
+        if is_amd_backend():
+            final_payload["sanitizer_report"] = best_evaluation.sanitizer_report
         final_payload["gpu_type"] = gpu_type()
         final_payload["run_cost_usd_so_far"] = read_cost_total(
             trace_path / "prices.log"
@@ -863,7 +868,7 @@ def parse_args():
     parser.add_argument(
         "--disable-sanitizer",
         action="store_true",
-        help="Do not run compute-sanitizer before correctness verification.",
+        help="Skip rocjitsu on AMD or Compute Sanitizer on NVIDIA.",
     )
     parser.add_argument(
         "--disable-ptx-skill",

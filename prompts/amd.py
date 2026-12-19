@@ -14,7 +14,6 @@ _AMD_WORDING = (
     ("Use the bundled `ptx` skill to check relevant PTX ISA constraints. ", ""),
     ("`// Tried optimization:`", "`; Tried optimization:`"),
     ("`//` comments", "`;` comments"),
-    ("sanitizer diagnostics", "diagnostics"),
     ("the PTX signature", "the kernel arguments"),
     ("same PTX signature", "same kernel arguments"),
     (" warps", " wavefronts"),
@@ -53,8 +52,18 @@ def target_wording(build_prompt):
     return wrapper
 
 
+_VERIFICATION_GUIDANCE = """
+When the verifier returns a sanitizer_report, use rj_waitcheck diagnostics
+to identify the producer and consumer of an unfinished memory operation.
+Check the reported counter and required count before changing a wait.
+For simulated LDS races, inspect both waves and their synchronization.
+Tool errors and incomplete checks do not establish a kernel defect.
+Numerical agreement alone does not establish memory safety.
+""".strip()
+
+
 def amd_system_prompt():
-    return """
+    return f"""
 You are an autonomous AMD GPU assembly optimization agent. Your goal is to
 generate efficient and optimised AMDGCN assembly, the LLVM AMDGPU assembly
 that Triton's AMD backend emits, for AMD Instinct GPUs.
@@ -69,6 +78,8 @@ that Triton's AMD backend emits, for AMD Instinct GPUs.
 - No ISA reference skill and no profiler are available for this target. Use
   the assembler diagnostics returned by the verifier to fix syntax, operand,
   and encoding errors.
+
+{_VERIFICATION_GUIDANCE}
 
 ## Optimization loop
 
@@ -95,7 +106,7 @@ that Triton's AMD backend emits, for AMD Instinct GPUs.
 
 
 def amd_anthropic_system_prompt():
-    return """
+    return f"""
 You generate a basic, correct AMDGCN implementation, the LLVM AMDGPU assembly
 that Triton's AMD backend emits. Once the basic implementation is working and
 verified, optimize it as much as possible while preserving correctness. Use
@@ -109,6 +120,8 @@ dynamic LDS (local data share) tiling, and vectorized buffer loads and stores.
   module for a full-file task. Call it before returning a candidate.
 - No ISA reference skill is available for this target. Use the assembler
   diagnostics returned by the verifier to fix syntax and encoding errors.
+
+{_VERIFICATION_GUIDANCE}
 
 ## Task
 
