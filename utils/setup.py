@@ -17,6 +17,7 @@ from ptx_gym import (
     parse_ptx_signature,
     resolve_kernel,
 )
+from utils.assembly import ASSEMBLY_STAGE_EXTENSIONS
 from utils.response_format import PtxKernel
 
 TRITON_GENERATED_PTX_DIRECTORY = (
@@ -264,16 +265,21 @@ def load_start_json_with_autotune(start_json):
 
 def load_triton_generated_ptx(kernel_name):
     stage = get_assembly_kind()
-    filename = f"{kernel_name}.{stage}"
-    ptx_path = TRITON_GENERATED_PTX_DIRECTORY / stage / filename
-    if not ptx_path.is_file():
-        ptx_path = TRITON_GENERATED_PTX_DIRECTORY / filename
-    try:
-        ptx = ptx_path.read_text(encoding="utf-8")
-    except FileNotFoundError as exc:
+    root = TRITON_GENERATED_PTX_DIRECTORY
+    extensions = (ASSEMBLY_STAGE_EXTENSIONS[stage],)
+    if stage == "amdgcn":
+        extensions += (".amdgcn",)
+    paths = (
+        directory / f"{kernel_name}{extension}"
+        for extension in extensions
+        for directory in (root / stage, root)
+    )
+    ptx_path = next((path for path in paths if path.is_file()), None)
+    if ptx_path is None:
         raise FileNotFoundError(
-            f"No generated {get_assembly_name()} found for {kernel_name!r}: {ptx_path}"
-        ) from exc
+            f"No generated {get_assembly_name()} found for {kernel_name!r} in {root}."
+        )
+    ptx = ptx_path.read_text(encoding="utf-8")
 
     required_threads = _REQNTID_PATTERN.search(ptx)
     if required_threads is None:

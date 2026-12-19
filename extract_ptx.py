@@ -13,17 +13,10 @@ from ptx_gym.kernels import kernel_list
 from ptx_gym.kernels.base import TritonPTXKernel
 from triton.runtime.errors import OutOfResources
 
+from utils.assembly import ASSEMBLY_STAGE_EXTENSIONS
 from utils.clean_ptx import clean_amdgcn, clean_ptx
 
 LOGGER = logging.getLogger(__name__)
-
-ASSEMBLY_STAGE_EXTENSIONS = {
-    "ttir": ".ttir",
-    "ttgir": ".ttgir",
-    "llir": ".ll",
-    "ptx": ".ptx",
-    "amdgcn": ".amdgcn",
-}
 
 
 @contextmanager

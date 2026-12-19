@@ -7,11 +7,7 @@ from pathlib import Path
 from time import perf_counter
 
 from ptx_gym.evaluation.amd_sanitizer import rocjitsu_tools
-from ptx_gym.helpers.environment import (
-    get_assembly_kind,
-    get_assembly_name,
-    is_amd_backend,
-)
+from ptx_gym.helpers.environment import get_assembly_name, is_amd_backend
 from ptx_gym.helpers.triton import dump_kernel_ptx
 
 from prompts.blocks import (
@@ -29,6 +25,7 @@ from prompts.improvement import (
 from prompts.initial import initial_prompt_section_names, render_prompt_sections
 from ptx_gym import Payload
 from utils.amdgcn import fill_amdgcn_template
+from utils.assembly import assembly_extension
 from utils.cost import append_daily_cost_summary, read_cost_total
 from utils.evaluation import (
     candidate_from_evaluation,
@@ -565,8 +562,8 @@ def run_agent_loop(
         raise RuntimeError(
             f"Triton did not produce {get_assembly_name()} for {kernel_name}."
         )
-    stage = get_assembly_kind()
-    (trace_path / f"triton_generated.{stage}").write_text(
+    extension = assembly_extension()
+    (trace_path / f"triton_generated{extension}").write_text(
         triton_generated_ptx.rstrip() + "\n",
         encoding="utf-8",
     )
@@ -583,7 +580,7 @@ def run_agent_loop(
     responses = []
     template = prompt_sections.get("amdgcn_template")
     if template is not None:
-        (trace_path / "template.amdgcn").write_text(template.ptx, encoding="utf-8")
+        (trace_path / f"template{extension}").write_text(template.ptx, encoding="utf-8")
     if starting_candidate is None or prompt_only:
         record_prompt(
             responses,
@@ -820,7 +817,7 @@ def run_agent_loop(
             f"{final_json}\n",
             encoding="utf-8",
         )
-        (trace_path / f"final_candidate.{stage}").write_text(
+        (trace_path / f"final_candidate{extension}").write_text(
             final_candidate.ptx.rstrip() + "\n",
             encoding="utf-8",
         )

@@ -94,7 +94,7 @@ Preview the initial prompt on the target GPU without an API key.
 ```
 
 The printed directory contains the system prompt, the initial user prompt,
-Triton's original `triton_generated.amdgcn` and `template.amdgcn`. The template
+Triton's original `triton_generated.amdgcn.isa` and `template.amdgcn.isa`. The template
 keeps the target, kernel entry, argument preload header when present, register
 allocation, descriptor and metadata. The marker `; <AMDGCN_BODY>` replaces the
 instructions. The prompt also includes the Triton source, argument offsets,
@@ -116,13 +116,14 @@ template for each evaluation. PTX Gym assembles the module into an HSACO,
 runs the enabled checks, compares outputs with Triton and times correct
 candidates. The launch uses
 the original tuning configuration and the device's wavefront size. The
-verified module is saved as `final_candidate.amdgcn`. Further optimization
+verified module is saved as `final_candidate.amdgcn.isa`. Further optimization
 rounds edit the complete module. Saved candidate JSON also holds the full
 module and can be reused with `--start-json`.
 
 The AMD path disables PTX and NCU skills, profiling and Compute Sanitizer.
 Run generated GPU code only in a trusted, isolated environment.
-`extract_ptx` writes AMDGCN to `triton_generated_ptx/amdgcn/`. See the
+`extract_ptx` writes `triton_generated_ptx/amdgcn/<kernel>.amdgcn.isa`.
+The loader also accepts older `.amdgcn` files. See the
 [PTX Gym README](ptx_gym/README.md#amd-gpus) for the candidate format.
 
 #### AMD verification
@@ -326,8 +327,8 @@ kernel source, PTX, launch configuration, and benchmark results.
 
 Each run creates a timestamped directory under `--trace-path` containing:
 
-- `triton_generated.ptx`: the PTX Triton compiled at startup.
-- Prompts, model responses, and every evaluated candidate as JSON and PTX
+- Triton's original assembly in `triton_generated.ptx` or `triton_generated.amdgcn.isa`.
+- Prompts, model responses, and every evaluated candidate as JSON and assembly
   (tool-call candidates under `tool_output/`).
 - The final candidate, with its speedup, latency, `tl.constexpr` values, and
   autotuner configuration.
