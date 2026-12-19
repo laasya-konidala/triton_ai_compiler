@@ -9,6 +9,7 @@ from io import StringIO
 from pathlib import Path
 
 import torch
+from ptx_gym.helpers.environment import get_assembly_kind
 
 from .cost import read_cost_total
 from .evaluation import json_default, normalize_nested_json
@@ -548,7 +549,8 @@ def record_tool_call(
             speedup_vs_triton
         ):
             speedup_suffix = f"speedup_vs_triton_{speedup_vs_triton:.4f}x"
-        (tool_output_path / f"{artifact_prefix}_{speedup_suffix}.ptx").write_text(
+        filename = f"{artifact_prefix}_{speedup_suffix}.{get_assembly_kind()}"
+        (tool_output_path / filename).write_text(
             verified_ptx,
             encoding="utf-8",
         )
@@ -690,7 +692,7 @@ def record_generated_candidate(
         ),
         encoding="utf-8",
     )
-    (trace_path / f"{artifact_stem}.ptx").write_text(
+    (trace_path / f"{artifact_stem}.{get_assembly_kind()}").write_text(
         candidate.ptx.rstrip() + "\n",
         encoding="utf-8",
     )

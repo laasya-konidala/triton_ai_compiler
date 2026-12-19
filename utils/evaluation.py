@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import weakref
 
+from ptx_gym.helpers.environment import get_assembly_name, is_amd_backend
+
 _CANDIDATES_BY_EVALUATION_ID = {}
 
 
@@ -93,7 +95,13 @@ def evaluation_summary(evaluation, *, include_ptx, include_ncu=True):
 
     lines.extend(_json_section("Candidate Launch Metadata", payload))
     if include_ptx:
-        lines.extend(_fenced_section("Candidate PTX", "ptx", ptx))
+        lines.extend(
+            _fenced_section(
+                f"Candidate {get_assembly_name()}",
+                "asm" if is_amd_backend() else "ptx",
+                ptx,
+            )
+        )
     if evaluation.verifier_report:
         lines.extend(_json_section("Verifier Report", evaluation.verifier_report))
     if include_ncu and evaluation.ncu_report:

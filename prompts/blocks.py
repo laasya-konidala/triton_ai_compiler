@@ -1,9 +1,18 @@
 from __future__ import annotations
 
+from ptx_gym.helpers.environment import get_warp_size, is_amd_backend
 from ptx_gym.helpers.kernels import is_constexpr_annotation
+
+from . import amd
+
+
+def _launched_threads(num_warps):
+    return num_warps * (get_warp_size() if is_amd_backend() else 32)
 
 
 def system_prompt():
+    if is_amd_backend():
+        return amd.amd_system_prompt()
     return """
 You are an autonomous NVIDIA PTX optimization agent. Your goal is to generate
 efficient and optimised PTX code.
@@ -49,6 +58,8 @@ the verifier feedback to refine it instead of falling back to a simpler kernel.
 
 
 def anthropic_system_prompt():
+    if is_amd_backend():
+        return amd.amd_anthropic_system_prompt()
     return """
 You generate a basic, correct NVIDIA PTX implementation. Once the basic
 implementation is working and verified, optimize it as much as possible while
@@ -79,6 +90,8 @@ correct improvements.
 
 
 def improvement_planning_system_prompt():
+    if is_amd_backend():
+        return amd.amd_improvement_planning_system_prompt()
     return """
 You are an NVIDIA PTX performance-analysis agent. Your sole task is to plan
 one to three evidence-based improvements for an already verified PTX kernel.
@@ -163,7 +176,7 @@ def constexpr_values_block(spec):
 
 
 def launch_configuration_block(num_warps):
-    num_threads = num_warps * 32
+    num_threads = _launched_threads(num_warps)
     return "\n\n".join(
         [
             "## Launch Configuration",
@@ -259,7 +272,7 @@ def shape_information_block(shape_information):
 
 
 def correctness_rules(num_warps):
-    num_threads = num_warps * 32
+    num_threads = _launched_threads(num_warps)
     return f"""
 ## Correctness Rules
 - Implement the same computation and control flow as the Triton kernel.
@@ -283,7 +296,7 @@ def commenting_rules():
 
 
 def performance_rules(num_warps):
-    num_threads = num_warps * 32
+    num_threads = _launched_threads(num_warps)
     return f"""
 ## Performance Rules
 
@@ -424,7 +437,7 @@ def triton_kernel_block(source, supporting_source=""):
 
 
 def output_contract(spec):
-    num_threads = spec.num_warps * 32
+    num_threads = _launched_threads(spec.num_warps)
     return f"""
 ## Output Contract
 
@@ -458,7 +471,7 @@ The output must follow this format:
 
 
 def anthropic_output_contract(spec):
-    num_threads = spec.num_warps * 32
+    num_threads = _launched_threads(spec.num_warps)
     return f"""
 ## Output Contract
 

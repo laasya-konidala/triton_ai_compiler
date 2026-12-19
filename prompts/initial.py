@@ -3,7 +3,15 @@ from __future__ import annotations
 from ptx_gym.helpers.kernels import extract_specification_from_operator
 from ptx_gym.helpers.triton import get_kernel_shared_memory_bytes
 
+from utils.amdgcn import amdgcn_template
+
+from .amd import (
+    amd_output_contract,
+    amd_signature_template,
+    amd_wording,
+)
 from .blocks import (
+    _launched_threads,
     anthropic_float16_gemm_research_rules,
     anthropic_initial_task,
     anthropic_output_contract,
@@ -234,3 +242,41 @@ def build_prompt_sections_for_operator(
         provider=provider,
         shared_memory_bytes=get_kernel_shared_memory_bytes(operator),
     )
+
+
+def build_amd_prompt_sections(operator, assembly, *, target):
+    spec = extract_specification_from_operator(operator)
+    num_threads = _launched_threads(spec.num_warps)
+    template = amdgcn_template(assembly, spec.kernel_name, num_threads)
+    shared = get_kernel_shared_memory_bytes(operator)
+    return {
+        "amdgcn_template": template,
+        "initial_task": (
+            f"Implement the supplied Triton kernel in AMDGCN for {target}. "
+            "Fill only the missing body and verify it with launch_verifier."
+        ),
+        "constexpr_values": amd_wording(constexpr_values_block(spec)),
+        "launch_configuration": amd_wording(launch_configuration_block(spec.num_warps)),
+        "dynamic_shared_memory": (
+            f"## Dynamic LDS Allocation\n\nEach work-group has {shared} bytes "
+            "of dynamic LDS starting at address 0."
+            if shared
+            else "## Dynamic LDS Allocation\n\nNo LDS is available for this launch."
+        ),
+        "ptx_entry_template": amd_signature_template(spec.parameters, template, target),
+        "shape_information": shape_information_block(spec.shape_information),
+        "correctness_rules": amd_wording(correctness_rules(spec.num_warps)),
+        "commenting_rules": amd_wording(commenting_rules()),
+        "flash_attention": (
+            amd_wording(flash_attention_float16_rules())
+            if _is_flash_attention_float16_operator(operator)
+            else ""
+        ),
+        "convolution_memory_layout": (
+            amd_wording(convolution_2d_float16_rules())
+            if _is_convolution_2d_float16_operator(operator)
+            else ""
+        ),
+        "triton_kernel": triton_kernel_block(spec.source, spec.supporting_source),
+        "output_contract": amd_output_contract(num_threads),
+    }

@@ -1,19 +1,28 @@
 import argparse
+import logging
 from contextlib import contextmanager
 from pathlib import Path
 
-from ptx_gym.helpers.environment import is_gpu_available
+from ptx_gym.helpers.environment import (
+    get_assembly_kind,
+    get_assembly_name,
+    is_gpu_available,
+)
 from ptx_gym.helpers.triton import dump_kernel_assembly
 from ptx_gym.kernels import kernel_list
 from ptx_gym.kernels.base import TritonPTXKernel
+from triton.runtime.errors import OutOfResources
 
-from utils.clean_ptx import clean_ptx
+from utils.clean_ptx import clean_amdgcn, clean_ptx
+
+LOGGER = logging.getLogger(__name__)
 
 ASSEMBLY_STAGE_EXTENSIONS = {
     "ttir": ".ttir",
     "ttgir": ".ttgir",
     "llir": ".ll",
     "ptx": ".ptx",
+    "amdgcn": ".amdgcn",
 }
 
 
@@ -40,17 +49,20 @@ def dump_and_save_ptx_kernel(
 ):
     kernel_name = kernel.__class__.__name__
     assembly = dump_kernel_assembly(kernel)
-    ptx = assembly.get("ptx")
+    assembly_stage = get_assembly_kind()
+    ptx = assembly.get(assembly_stage)
 
     if not ptx:
-        raise RuntimeError(f"Triton did not produce PTX for {kernel_name}")
+        raise RuntimeError(
+            f"Triton did not produce {get_assembly_name()} for {kernel_name}"
+        )
 
     if clean:
-        ptx = clean_ptx(ptx)
+        ptx = (clean_amdgcn if assembly_stage == "amdgcn" else clean_ptx)(ptx)
 
     output_paths = {}
     for stage, extension in stages.items():
-        source = ptx if stage == "ptx" else assembly.get(stage)
+        source = ptx if stage == assembly_stage else assembly.get(stage)
         if source is None:
             continue
 
@@ -67,13 +79,19 @@ def dump_and_save_ptx_kernel(
 
 def main(output_dir, clean=False, ptx_only=False):
     if not is_gpu_available():
-        raise RuntimeError("CUDA is required to compile and dump Triton PTX.")
+        raise RuntimeError("A CUDA or HIP GPU is required to dump Triton assembly.")
 
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     failed_kernels = []
-    stages = {"ptx": ".ptx"} if ptx_only else ASSEMBLY_STAGE_EXTENSIONS
+    assembly_stage = get_assembly_kind()
+    assembly_name = get_assembly_name()
+    stages = (
+        {assembly_stage: ASSEMBLY_STAGE_EXTENSIONS[assembly_stage]}
+        if ptx_only
+        else ASSEMBLY_STAGE_EXTENSIONS
+    )
 
     with disable_kernel_autotuning():
         for op in kernel_list:
@@ -89,38 +107,41 @@ def main(output_dir, clean=False, ptx_only=False):
                     clean,
                     stages=stages,
                 )
-                print(f"Dumped PTX to {output_paths['ptx']}")
-            except (RuntimeError, ValueError) as exc:
-                print(f"Failed to dump PTX for {kernel_name}: {exc}")
+                print(f"Dumped {assembly_name} to {output_paths[assembly_stage]}")
+            except (OutOfResources, RuntimeError, ValueError) as exc:
+                LOGGER.error(
+                    "Failed to dump %s for %s: %s", assembly_name, kernel_name, exc
+                )
                 failed_kernels.append(kernel_name)
 
     if failed_kernels:
-        print("\nFailed kernels:")
-        for name in failed_kernels:
-            print(f"- {name}")
+        LOGGER.error("Failed kernels: %s", ", ".join(failed_kernels))
     else:
-        print("\nAll PTX files generated successfully")
+        print(f"\nAll {assembly_name} files generated successfully")
 
 
 if __name__ == "__main__":
+    assembly_name = get_assembly_name()
     parser = argparse.ArgumentParser(
-        description="Compile Triton operators and dump their generated PTX."
+        description=(
+            f"Compile Triton operators and dump their generated {assembly_name}."
+        )
     )
     parser.add_argument(
         "-o",
         "--output-dir",
         default="triton_generated_ptx",
-        help="Directory where generated PTX files will be saved.",
+        help=f"Directory where generated {assembly_name} files will be saved.",
     )
     parser.add_argument(
         "--clean",
         action="store_true",
-        help="Remove comments and .loc, .file, and .section directives from PTX.",
+        help=(f"Remove comments and debug information from {assembly_name}."),
     )
     parser.add_argument(
         "--ptx-only",
         action="store_true",
-        help="Write PTX only, without intermediate representations.",
+        help=f"Write {assembly_name} only, without intermediate representations.",
     )
 
     args = parser.parse_args()

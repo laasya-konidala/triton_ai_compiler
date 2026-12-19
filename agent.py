@@ -6,6 +6,11 @@ from math import isfinite
 from pathlib import Path
 from time import perf_counter
 
+from ptx_gym.helpers.environment import (
+    get_assembly_kind,
+    get_assembly_name,
+    is_amd_backend,
+)
 from ptx_gym.helpers.triton import dump_kernel_ptx
 
 from prompts.blocks import (
@@ -22,6 +27,7 @@ from prompts.improvement import (
 )
 from prompts.initial import initial_prompt_section_names, render_prompt_sections
 from ptx_gym import Payload
+from utils.amdgcn import fill_amdgcn_template
 from utils.cost import append_daily_cost_summary, read_cost_total
 from utils.evaluation import (
     candidate_from_evaluation,
@@ -62,7 +68,7 @@ def _candidate_json(candidate):
 
 def _candidate_from_patch_response(response, patched_candidate):
     if patched_candidate is None:
-        raise ValueError("The model did not apply a PTX patch.")
+        raise ValueError(f"The model did not apply a {get_assembly_name()} patch.")
     metadata = PtxKernelMetadata.model_validate_json(response_json_text(response))
     launch_dimensions = (
         metadata.num_threads_x,
@@ -77,7 +83,7 @@ def _candidate_from_patch_response(response, patched_candidate):
     if launch_dimensions != patched_dimensions:
         raise ValueError(
             "The final launch metadata must match the most recently patched "
-            "and verified PTX candidate."
+            f"and verified {get_assembly_name()} candidate."
         )
     return PtxKernel(
         ptx=patched_candidate.ptx,
@@ -145,7 +151,8 @@ def _should_repair_candidate(evaluation):
 def _record_unsuccessful_optimization(evaluation, idea):
     optimization_name = re.sub(r"\s+", " ", idea["name"]).strip()
     comment = (
-        f"// Tried optimization: {optimization_name}; it did not improve performance."
+        f"{';' if is_amd_backend() else '//'} Tried optimization: "
+        f"{optimization_name}; it did not improve performance."
     )
     candidate = candidate_from_evaluation(evaluation)
     if comment in candidate.ptx.splitlines():
@@ -493,6 +500,7 @@ def run_agent_loop(
     trace_path,
     start_json=None,
     start_triton_generated_ptx=False,
+    prompt_only=False,
     disable_ncu_skill=False,
     disable_ncu_report=False,
     disable_sanitizer=False,
@@ -510,6 +518,11 @@ def run_agent_loop(
         raise ValueError(
             "Use only one of --start-json or --start-triton-generated-ptx."
         )
+    if is_amd_backend():
+        # The PTX and Nsight Compute skills, ncu, and compute-sanitizer are
+        # NVIDIA-only.
+        disable_ncu_skill = disable_ptx_skill = True
+        disable_ncu_report = disable_sanitizer = True
 
     trace_path = create_trace_directory(
         trace_path,
@@ -546,29 +559,49 @@ def run_agent_loop(
     )
     triton_generated_ptx = dump_kernel_ptx(evaluator.operator)
     if not triton_generated_ptx:
-        raise RuntimeError(f"Triton did not produce PTX for {kernel_name}.")
-    (trace_path / "triton_generated.ptx").write_text(
+        raise RuntimeError(
+            f"Triton did not produce {get_assembly_name()} for {kernel_name}."
+        )
+    stage = get_assembly_kind()
+    (trace_path / f"triton_generated.{stage}").write_text(
         triton_generated_ptx.rstrip() + "\n",
         encoding="utf-8",
-    )
-    provider_session = create_provider_session(
-        provider,
-        autotune_metrics=loaded_autotune_metrics,
-        enable_ncu_skill=not disable_ncu_skill,
-        enable_ptx_skill=not disable_ptx_skill,
-        enable_ncu_report=not disable_ncu_report,
-        enable_sanitizer=not disable_sanitizer,
     )
     prompt_sections = build_prompt_sections(
         kernel_name,
         evaluator.operator,
         provider=provider,
+        assembly=triton_generated_ptx,
     )
     initial_prompt = render_prompt_sections(
         prompt_sections,
         initial_prompt_section_names(provider),
     )
     responses = []
+    template = prompt_sections.get("amdgcn_template")
+    if template is not None:
+        (trace_path / "template.amdgcn").write_text(template.ptx, encoding="utf-8")
+    if starting_candidate is None or prompt_only:
+        record_prompt(
+            responses,
+            trace_path,
+            prompt_name="initial_candidate",
+            prompt=initial_prompt,
+            round_index=0,
+            speedup_vs_triton=None,
+        )
+    if prompt_only:
+        return trace_path
+    provider_session = create_provider_session(
+        provider,
+        autotune_metrics=run_autotune_metrics
+        if is_amd_backend()
+        else loaded_autotune_metrics,
+        enable_ncu_skill=not disable_ncu_skill,
+        enable_ptx_skill=not disable_ptx_skill,
+        enable_ncu_report=not disable_ncu_report,
+        enable_sanitizer=not disable_sanitizer,
+    )
     wrote_daily_summary = False
 
     def write_daily_summary():
@@ -589,14 +622,6 @@ def run_agent_loop(
                     "candidate."
                 )
             print("=== Generating initial candidate ===", flush=True)
-            record_prompt(
-                responses,
-                trace_path,
-                prompt_name="initial_candidate",
-                prompt=initial_prompt,
-                round_index=0,
-                speedup_vs_triton=None,
-            )
             try:
                 response, _, _ = provider_session.request_json(
                     model=model,
@@ -606,6 +631,7 @@ def run_agent_loop(
                     kernel_name=kernel_name,
                     cost_log_path=trace_path / "prices.log",
                     pipeline="initial_candidate",
+                    current_candidate=template,
                     max_budget_usd=max_budget_usd,
                 )
             except BudgetExceededError as error:
@@ -618,6 +644,8 @@ def run_agent_loop(
             starting_candidate = PtxKernel.model_validate_json(
                 response_json_text(response)
             )
+            if template is not None:
+                starting_candidate = fill_amdgcn_template(template, starting_candidate)
 
         best_evaluation = _evaluate_and_record(
             evaluator,
@@ -787,7 +815,7 @@ def run_agent_loop(
             f"{final_json}\n",
             encoding="utf-8",
         )
-        (trace_path / "final_candidate.ptx").write_text(
+        (trace_path / f"final_candidate.{stage}").write_text(
             final_candidate.ptx.rstrip() + "\n",
             encoding="utf-8",
         )
@@ -797,8 +825,13 @@ def run_agent_loop(
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Optimize PTX with an LLM agent.")
-    parser.add_argument("kernel", help="Kernel class name, for example AddKernel.")
+    assembly_name = get_assembly_name()
+    parser = argparse.ArgumentParser(
+        description=f"Optimize {assembly_name} with an LLM agent."
+    )
+    parser.add_argument(
+        "kernel", help="Kernel class name, for example AddFloat16Kernel."
+    )
     parser.add_argument("--model", help="Model to use; defaults depend on --provider.")
     parser.add_argument(
         "--provider",
@@ -852,13 +885,18 @@ def parse_args():
     )
     start_group = parser.add_mutually_exclusive_group()
     start_group.add_argument(
+        "--prompt-only",
+        action="store_true",
+        help="Save the prompts and assembly artifacts without contacting a provider.",
+    )
+    start_group.add_argument(
         "--start-json",
         help="Inline candidate JSON or path to a candidate JSON file.",
     )
     start_group.add_argument(
         "--start-triton-generated-ptx",
         action="store_true",
-        help="Start from the saved Triton-generated PTX for this kernel.",
+        help=f"Start from the saved Triton-generated {assembly_name} for this kernel.",
     )
     return parser.parse_args()
 
@@ -887,6 +925,7 @@ def main():
             trace_path=args.trace_path,
             start_json=args.start_json,
             start_triton_generated_ptx=args.start_triton_generated_ptx,
+            prompt_only=args.prompt_only,
             disable_ncu_skill=args.disable_ncu_skill,
             disable_ncu_report=args.disable_ncu_report,
             disable_sanitizer=args.disable_sanitizer,

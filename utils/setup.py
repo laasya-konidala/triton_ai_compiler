@@ -3,9 +3,15 @@ import re
 from pathlib import Path
 
 from anthropic import transform_schema
+from ptx_gym.helpers.environment import (
+    get_assembly_kind,
+    get_assembly_name,
+    is_amd_backend,
+)
 from ptx_gym.helpers.triton import dump_kernel_ptx
 
 from prompts import build_prompt_sections_for_operator
+from prompts.initial import build_amd_prompt_sections
 from ptx_gym import (
     get_ptx_system_config,
     parse_ptx_signature,
@@ -21,15 +27,19 @@ _REQNTID_PATTERN = re.compile(
     r"^\s*\.reqntid\s+(\d+)(?:\s*,\s*(\d+))?(?:\s*,\s*(\d+))?\s*$",
     re.MULTILINE,
 )
+_MAX_FLAT_WORKGROUP_SIZE_PATTERN = re.compile(
+    r"^\s*\.max_flat_workgroup_size:\s*(\d+)", re.MULTILINE
+)
 
 
 def build_openai_tools(skill_ids=None):
+    assembly_name = get_assembly_name()
     tools = [
         {
             "type": "function",
             "name": "launch_verifier",
             "description": (
-                "Compile, verify, and benchmark a PTX candidate. Use this "
+                f"Compile, verify, and benchmark a {assembly_name} candidate. Use this "
                 "before returning any candidate."
             ),
             "parameters": {
@@ -54,9 +64,9 @@ def build_openai_tools(skill_ids=None):
             "type": "function",
             "name": "apply_ptx_patch",
             "description": (
-                "Apply a unified diff to the current candidate PTX file. "
+                f"Apply a unified diff to the current candidate {assembly_name} file. "
                 "Use this to make every source-code change; do not return "
-                "complete PTX in the final response."
+                f"complete {assembly_name} in the final response."
             ),
             "parameters": {
                 "type": "object",
@@ -80,7 +90,7 @@ def build_openai_tools(skill_ids=None):
             "type": "function",
             "name": "verify_current_ptx",
             "description": (
-                "Compile, verify, and benchmark the current PTX file after "
+                f"Compile, verify, and benchmark the current {assembly_name} file after "
                 "applying a patch."
             ),
             "parameters": {
@@ -193,10 +203,16 @@ def build_openrouter_tools(*, enable_ptx_skill=True, enable_ncu_skill=True):
     return tools
 
 
-def build_prompt_sections(kernel_name, kernel=None, *, provider="openai"):
+def build_prompt_sections(
+    kernel_name, kernel=None, *, provider="openai", assembly=None
+):
     kernel = resolve_kernel(kernel_name)() if kernel is None else kernel
     version, target, address_size = get_ptx_system_config()
-    signature = parse_ptx_signature(dump_kernel_ptx(kernel))
+    if assembly is None:
+        assembly = dump_kernel_ptx(kernel)
+    if is_amd_backend():
+        return build_amd_prompt_sections(kernel, assembly, target=target)
+    signature = parse_ptx_signature(assembly)
     return build_prompt_sections_for_operator(
         kernel,
         version=version,
@@ -247,17 +263,26 @@ def load_start_json_with_autotune(start_json):
 
 
 def load_triton_generated_ptx(kernel_name):
-    ptx_path = TRITON_GENERATED_PTX_DIRECTORY / f"{kernel_name}.ptx"
+    stage = get_assembly_kind()
+    filename = f"{kernel_name}.{stage}"
+    ptx_path = TRITON_GENERATED_PTX_DIRECTORY / stage / filename
+    if not ptx_path.is_file():
+        ptx_path = TRITON_GENERATED_PTX_DIRECTORY / filename
     try:
         ptx = ptx_path.read_text(encoding="utf-8")
     except FileNotFoundError as exc:
         raise FileNotFoundError(
-            f"No generated PTX found for {kernel_name!r}: {ptx_path}"
+            f"No generated {get_assembly_name()} found for {kernel_name!r}: {ptx_path}"
         ) from exc
 
     required_threads = _REQNTID_PATTERN.search(ptx)
     if required_threads is None:
-        return PtxKernel(ptx=ptx, num_threads_x=128)
+        # AMDGCN records the work-group size Triton compiled for in its metadata.
+        workgroup_size = _MAX_FLAT_WORKGROUP_SIZE_PATTERN.search(ptx)
+        return PtxKernel(
+            ptx=ptx,
+            num_threads_x=int(workgroup_size.group(1)) if workgroup_size else 128,
+        )
 
     threads_x, threads_y, threads_z = required_threads.groups()
     return PtxKernel(

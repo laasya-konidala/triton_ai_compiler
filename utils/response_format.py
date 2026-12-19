@@ -1,5 +1,6 @@
 from typing import Annotated
 
+from ptx_gym.helpers.environment import get_assembly_name
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 PositiveInteger = Annotated[int, Field(ge=1)]
@@ -18,7 +19,9 @@ class PtxKernel(BaseModel):
     @classmethod
     def validate_ptx(cls, value):
         if not value.strip():
-            raise ValueError('"ptx" must contain non-whitespace PTX code.')
+            raise ValueError(
+                f'"ptx" must contain non-whitespace {get_assembly_name()} code.'
+            )
         return value
 
 

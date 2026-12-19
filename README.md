@@ -69,6 +69,57 @@ cd ..
 `MAX_JOBS` caps the parallelism of the Triton build; lower it on smaller
 machines.
 
+### AMD GPUs
+
+The agent also runs on AMD GPUs, where it writes AMDGCN assembly instead of
+PTX. It was tested on an Instinct MI350X (`gfx950`) with ROCm 7.2. Install the
+ROCm build of PyTorch and keep `uv` from replacing it:
+
+```bash
+uv pip install -r requirements.txt
+uv pip install torch --index-url https://download.pytorch.org/whl/rocm7.2
+uv pip uninstall triton-rocm               # it would shadow the patched Triton
+
+cd ptx_gym
+# triton_src/requirements.txt without torch, which --no-deps skips below
+uv pip install numpy openai anthropic google-genai omegaconf orjson pytest tqdm
+MAX_JOBS=64 uv pip install --no-deps -e . -v
+cd ..
+```
+
+Preview the initial prompt on the target GPU without an API key.
+
+```bash
+.venv/bin/python -m agent AddFloat16Kernel --prompt-only
+```
+
+The printed directory contains the system prompt, the initial user prompt,
+Triton's original `triton_generated.amdgcn` and `template.amdgcn`. The template
+keeps the target, kernel entry, argument preload header when present, register
+allocation, descriptor and metadata. The marker `; <AMDGCN_BODY>` replaces the
+instructions. The prompt also includes the Triton source, argument offsets,
+shapes, compile-time constants, LDS budget and launch dimensions.
+
+With the provider key set, run the initial generation and verification.
+
+```bash
+.venv/bin/python -m agent AddFloat16Kernel --provider openai --max-tool-rounds 0
+```
+
+The model supplies just the body in the JSON field `ptx` for both
+`launch_verifier` and the initial answer. The agent inserts it into the same
+template for each evaluation. PTX Gym assembles the module into an HSACO,
+checks outputs against Triton and times correct candidates. The launch uses
+the original tuning configuration and the device's wavefront size. The
+verified module is saved as `final_candidate.amdgcn`. Further optimization
+rounds edit the complete module. Saved candidate JSON also holds the full
+module and can be reused with `--start-json`.
+
+The AMD path disables PTX and NCU skills, profiling and Compute Sanitizer.
+Run generated GPU code only in a trusted, isolated environment.
+`extract_ptx` writes AMDGCN to `triton_generated_ptx/amdgcn/`. See the
+[PTX Gym README](ptx_gym/README.md#amd-gpus) for the candidate format.
+
 ### Environment variables
 
 Set the API key for the provider you use. The GPU tool paths are read by PTX
@@ -181,7 +232,9 @@ python -m remeasure_candidate \
 
 | Flag | Behavior |
 | --- | --- |
-| *(none)* | Start from Triton's generated PTX. `--start-triton-generated-ptx` is an explicit alias. |
+| *(none)* | Ask the model for an initial candidate using the GPU-specific template. |
+| `--prompt-only` | Write the initial prompts and assembly artifacts without calling a model. |
+| `--start-triton-generated-ptx` | Load previously extracted assembly for this kernel. |
 | `--start-json PATH_OR_JSON` | Continue from a saved candidate JSON. Its autotuner metrics are reused, so autotuning is skipped. |
 
 
@@ -194,7 +247,7 @@ python -m agent MatrixMultiplicationFloat16 \
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--max-tool-rounds` | `3` | Tool-call rounds per model turn. |
+| `--max-tool-rounds` | `3` | Improvement rounds after the initial candidate. Each round may make several tool calls. |
 | `--max-repair-attempts` | `2` | Repair attempts per failed candidate. |
 | `--max-budget` | none | Stop starting new requests once the run's cost reaches this many USD. |
 | `--reasoning-effort` | `max` | OpenAI reasoning effort. |

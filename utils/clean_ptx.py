@@ -83,3 +83,41 @@ def clean_ptx(ptx):
             output.append(line)
 
     return "".join(output)
+
+
+AMDGCN_COMMENT_PATTERN = re.compile(r'^((?:[^";\n]|"[^"\n]*")*);.*')
+AMDGCN_DEBUG_DIRECTIVE_PATTERN = re.compile(r"^\s*\.(?:file|loc|cfi_\w+)\b")
+AMDGCN_SECTION_PATTERN = re.compile(
+    r'^\s*\.(?:text|data|amdgpu_metadata|section\s+"?(?P<name>[\w.-]+))'
+)
+AMDGCN_DROPPED_SECTION_PATTERN = re.compile(r"\.debug_|\.AMDGPU\.")
+
+
+def clean_amdgcn(assembly):
+    output = []
+    in_metadata = False
+    in_dropped_section = False
+
+    for line in assembly.splitlines(keepends=True):
+        section = AMDGCN_SECTION_PATTERN.match(line)
+        if section:
+            in_dropped_section = bool(
+                AMDGCN_DROPPED_SECTION_PATTERN.match(section.group("name") or "")
+            )
+        if in_dropped_section:
+            continue
+
+        # The metadata is YAML, where blank lines and `;` are not comments.
+        if line.strip() == ".amdgpu_metadata":
+            in_metadata = True
+        elif line.strip() == ".end_amdgpu_metadata":
+            in_metadata = False
+        if in_metadata:
+            output.append(line)
+            continue
+
+        line = AMDGCN_COMMENT_PATTERN.sub(r"\1", line).rstrip() + "\n"
+        if line.strip() and not AMDGCN_DEBUG_DIRECTIVE_PATTERN.match(line):
+            output.append(line)
+
+    return "".join(output)

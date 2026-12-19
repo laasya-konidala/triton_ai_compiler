@@ -5,6 +5,7 @@ import re
 import torch
 from ptx_gym.evaluation.performance import evaluate_ptx_performance
 from ptx_gym.evaluation.verification import OutputVerifier
+from ptx_gym.helpers.environment import get_assembly_name, get_warp_size
 from ptx_gym.helpers.triton import dump_kernel_ptx
 from ptx_gym.kernels import resolve_kernel
 
@@ -18,7 +19,10 @@ REQNTID_PATTERN = re.compile(
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Extract a kernel's PTX and compare it with its Triton baseline."
+        description=(
+            f"Extract a kernel's {get_assembly_name()} and compare it with its "
+            "Triton baseline."
+        )
     )
     parser.add_argument(
         "kernel",
@@ -30,7 +34,7 @@ def parse_args():
 def ptx_launch_dimensions(ptx, num_warps):
     required_threads = REQNTID_PATTERN.search(ptx)
     if required_threads is None:
-        return num_warps * 32, 1, 1
+        return num_warps * get_warp_size(), 1, 1
 
     threads_x, threads_y, threads_z = required_threads.groups()
     return (
@@ -42,16 +46,19 @@ def ptx_launch_dimensions(ptx, num_warps):
 
 def main():
     args = parse_args()
+    assembly_name = get_assembly_name()
     try:
         if not torch.cuda.is_available():
-            raise RuntimeError("CUDA is required to compare Triton and PTX kernels.")
+            raise RuntimeError("A CUDA or HIP GPU is required to compare kernels.")
 
         kernel_class = resolve_kernel(args.kernel)
         baseline = kernel_class()
         inputs = baseline.get_random_input()
         generated_ptx = dump_kernel_ptx(baseline, inputs)
         if generated_ptx is None:
-            raise RuntimeError(f"Triton did not produce PTX for {args.kernel}.")
+            raise RuntimeError(
+                f"Triton did not produce {assembly_name} for {args.kernel}."
+            )
 
         threads_x, threads_y, threads_z = ptx_launch_dimensions(
             generated_ptx, baseline.num_warps
@@ -68,7 +75,8 @@ def main():
         verifier = OutputVerifier()
         if not verifier.verify(generated):
             LOGGER.error(
-                "Generated PTX output does not match Triton: %s",
+                "Generated %s output does not match Triton: %s",
+                assembly_name,
                 verifier.last_report,
             )
             return 1
@@ -80,13 +88,13 @@ def main():
     baseline_timing = performance["triton"]
     generated_timing = performance["ptx"]
     speedup = performance["ptx_speedup"]
-    print(f"{args.kernel}: generated PTX output matches Triton")
+    print(f"{args.kernel}: generated {assembly_name} output matches Triton")
     print(f"Baseline Triton latency (p50): {baseline_timing.p50:.4f} ms")
-    print(f"Generated PTX latency (p50): {generated_timing.p50:.4f} ms")
+    print(f"Generated {assembly_name} latency (p50): {generated_timing.p50:.4f} ms")
     if speedup is None:
-        print("Generated PTX speedup vs baseline: unavailable")
+        print(f"Generated {assembly_name} speedup vs baseline: unavailable")
     else:
-        print(f"Generated PTX speedup vs baseline: {speedup:.4f}x")
+        print(f"Generated {assembly_name} speedup vs baseline: {speedup:.4f}x")
     return 0
 
 

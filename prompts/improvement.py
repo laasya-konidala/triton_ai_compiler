@@ -8,6 +8,7 @@ from utils.evaluation import (
 )
 from utils.traces import render_annotated_ptx_report
 
+from .amd import target_wording
 from .initial import IMPROVEMENT_CONTEXT_SECTION_NAMES, render_prompt_sections
 
 PTX_PATCH_WORKFLOW = """
@@ -79,6 +80,7 @@ def _annotated_evaluation_summary(evaluation):
     )
 
 
+@target_wording
 def build_improvement_prompt(prompt_sections, best_evaluation):
     if not _has_ncu_metrics(best_evaluation):
         return f"""
@@ -148,6 +150,7 @@ to explore if it makes sense.
 """.strip()
 
 
+@target_wording
 def build_candidate_prompt(
     prompt_sections,
     best_evaluation,
@@ -182,6 +185,7 @@ closest repaired candidate you tested so the outer loop can record diagnostics.
 """.strip()
 
 
+@target_wording
 def build_repair_prompt(
     prompt_sections,
     best_evaluation,
@@ -238,6 +242,7 @@ return the closest tested repair so the outer loop can record its diagnostics.
 """.strip()
 
 
+@target_wording
 def build_initial_repair_prompt(
     prompt_sections,
     failed_evaluation,
@@ -283,6 +288,7 @@ the outer loop can record its diagnostics.
 """.strip()
 
 
+@target_wording
 def build_failure_analysis_prompt(
     prompt_sections,
     failed_evaluation,

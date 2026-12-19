@@ -1,4 +1,5 @@
 /.venv/
+.env
 /prompts/initial/
 /prompts/follow_up/
 /prompts/follow_up/__pycache__/

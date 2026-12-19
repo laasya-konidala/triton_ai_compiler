@@ -8,11 +8,13 @@ from pathlib import Path
 
 from anthropic import transform_schema
 from openai import NotFoundError
+from ptx_gym.helpers.environment import get_assembly_name
 
 from prompts.blocks import anthropic_system_prompt, system_prompt
 from ptx_gym import Payload, TritonPTXCandidateEvaluator, resolve_kernel
 from skills.load_ptx import NCU_REPORT_SKILL_DIR, PTX_SKILL_DIR
 
+from .amdgcn import BODY_MARKER, fill_amdgcn_template
 from .cost import (
     COST_LOG_PATH,
     append_cost_log,
@@ -74,10 +76,11 @@ def verifier_for_kernel(
     if not isinstance(selected_config, dict):
         raise TypeError("autotune_metrics must include a selected_config object.")
     if not all(
-        isinstance(name, str) and isinstance(value, int)
+        isinstance(name, str)
+        and (isinstance(value, int) or (name == "maxnreg" and value is None))
         for name, value in selected_config.items()
     ):
-        raise ValueError("autotune_metrics selected_config must map names to integers.")
+        raise ValueError("Expected integer tuning values. Only maxnreg may be null.")
 
     operator_cls = resolve_kernel(kernel_name)
     operator = operator_cls(ptx={"tuning_config": selected_config})
@@ -97,7 +100,7 @@ def _get_field(value, field_name):
 
 
 def _tools_for_request(tools, current_candidate):
-    if current_candidate is not None:
+    if current_candidate is not None and BODY_MARKER not in current_candidate.ptx:
         return tools
     return [
         tool
@@ -118,7 +121,15 @@ def _run_ptx_tool(tool_name, arguments, verifier, workspace):
     verified_ptx = None
     speedup_vs_triton = None
     if tool_name == "launch_verifier":
-        payload = Payload.from_input(arguments)
+        try:
+            if workspace is not None and BODY_MARKER in workspace.candidate.ptx:
+                candidate = fill_amdgcn_template(
+                    workspace.candidate, PtxKernel.model_validate(arguments)
+                )
+                arguments = candidate.model_dump(exclude={"difficulties"})
+            payload = Payload.from_input(arguments)
+        except ValueError as error:
+            return json.dumps({"error": str(error)}), None, None, None
         evaluation = verifier.evaluate(payload)
         output = _launch_verifier_output(evaluation, payload)
         if evaluation.passed:
@@ -342,7 +353,8 @@ class PtxPatchWorkspace:
         ]
         if headers != ["--- candidate.ptx", "+++ candidate.ptx"]:
             raise ValueError(
-                "PTX patch must modify only candidate.ptx with standard unified "
+                f"{get_assembly_name()} patch must modify only candidate.ptx with "
+                "standard unified "
                 "diff headers."
             )
         with tempfile.TemporaryDirectory() as directory:
@@ -358,7 +370,7 @@ class PtxPatchWorkspace:
             )
             if result.returncode != 0:
                 output = (result.stdout + result.stderr).strip()
-                raise ValueError(f"PTX patch did not apply: {output}")
+                raise ValueError(f"{get_assembly_name()} patch did not apply: {output}")
             ptx = ptx_path.read_text(encoding="utf-8")
 
         self.candidate = PtxKernel(
@@ -423,10 +435,11 @@ def request_anthropic_json(
     )
     available_tools = _tools_for_request(tools, current_candidate)
     messages = [{"role": "user", "content": prompt}]
-    anthropic_tools = [
-        *available_tools,
-        ANTHROPIC_CODE_EXECUTION_TOOL,
-    ]
+    anthropic_tools = (
+        [*available_tools, ANTHROPIC_CODE_EXECUTION_TOOL]
+        if skill_ids
+        else available_tools
+    )
     container = {
         "skills": [
             {
@@ -451,8 +464,6 @@ def request_anthropic_json(
             ),
             "messages": messages,
             "tools": anthropic_tools,
-            "container": container,
-            "betas": [ANTHROPIC_SKILLS_BETA],
             "output_config": {
                 "format": {
                     "type": "json_schema",
@@ -460,6 +471,8 @@ def request_anthropic_json(
                 }
             },
         }
+        if skill_ids:
+            request_arguments.update(container=container, betas=[ANTHROPIC_SKILLS_BETA])
         response = client.beta.messages.create(**request_arguments)
         cost = _append_response_cost(
             model=model,
@@ -909,14 +922,17 @@ def request_openai_json(
         PtxPatchWorkspace(current_candidate) if current_candidate is not None else None
     )
     available_tools = _tools_for_request(tools, current_candidate)
-    shared_kwargs = {"tools": available_tools, "text": {"format": response_format}}
+    shared_kwargs = {
+        "tools": available_tools,
+        "text": {"format": response_format},
+        "instructions": (
+            system_prompt() if system_instruction is None else system_instruction
+        ),
+    }
     if reasoning_effort is not None:
         shared_kwargs["reasoning"] = {"effort": reasoning_effort}
     kwargs = {
         "model": model,
-        "instructions": (
-            system_prompt() if system_instruction is None else system_instruction
-        ),
         "input": [{"role": "user", "content": prompt}],
         **shared_kwargs,
     }

@@ -2,6 +2,8 @@ import argparse
 import json
 from pathlib import Path
 
+from ptx_gym.helpers.environment import get_assembly_name
+
 from utils.evaluation import normalize_nested_json
 from utils.response import verifier_for_kernel
 
@@ -43,9 +45,10 @@ def extract_payload(record):
     if "ptx" in record:
         return record
 
+    assembly_name = get_assembly_name()
     raise ValueError(
-        'Input JSON must contain a "payload" or "candidate" PTX object, or be '
-        "a raw PTX payload."
+        f'Input JSON must contain a "payload" or "candidate" {assembly_name} '
+        f"object, or be a raw {assembly_name} payload."
     )
 
 
@@ -89,16 +92,20 @@ def remeasure_candidate(record, *, kernel_name=None):
 
 
 def parse_args():
+    assembly_name = get_assembly_name()
     parser = argparse.ArgumentParser(
         description=(
             "Re-run compile, correctness, and timing measurement for an archived "
-            "PTX candidate JSON."
+            f"{assembly_name} candidate JSON."
         )
     )
     parser.add_argument(
         "json_path",
         type=Path,
-        help="Path to an evaluated candidate, archived trace, or raw PTX payload JSON.",
+        help=(
+            "Path to an evaluated candidate, archived trace, or raw "
+            f"{assembly_name} payload JSON."
+        ),
     )
     parser.add_argument(
         "--kernel",
