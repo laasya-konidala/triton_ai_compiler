@@ -2405,6 +2405,16 @@ wheels = [
 ]
 
 [[package]]
+name = "revolta"
+version = "0.1.0"
+source = { directory = "revolta/crates/integration/revolta_py" }
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [{ name = "ruff" }]
+
+[[package]]
 name = "setuptools"
 version = "81.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2645,6 +2655,11 @@ dependencies = [
     { name = "torch" },
 ]
 
+[package.dev-dependencies]
+verification = [
+    { name = "revolta" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "anthropic" },
@@ -2655,6 +2670,9 @@ requires-dist = [
     { name = "tiktoken" },
     { name = "torch" },
 ]
+
+[package.metadata.requires-dev]
+verification = [{ name = "revolta", directory = "revolta/crates/integration/revolta_py" }]
 
 [[package]]
 name = "truststore"

@@ -12,6 +12,9 @@ dependencies = [
     "torch",
 ]
 
+[dependency-groups]
+verification = ["revolta"]
+
 [tool.uv]
 package = false
 # ptx_gym ships the patched triton package, so keep torch from installing stock
@@ -20,3 +23,4 @@ override-dependencies = ["triton; sys_platform == 'never'"]
 
 [tool.uv.sources]
 ptx_gym = { path = "ptx_gym", editable = true }
+revolta = { path = "revolta/crates/integration/revolta_py" }

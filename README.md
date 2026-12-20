@@ -187,6 +187,37 @@ export ROCJITSU_RACECHECK="$PWD/tmp/rj-build/tools/rocjitsu/rocjitsu"
 Keep the build directory intact when using these paths. For an installation
 in the virtual environment, use the paths under `.venv/bin` instead.
 
+#### Verify the archived AMD ReLU with Revolta
+
+From the repository root, use Rust and uv to build the CPU verifier once.
+The patch adds the packed FP16 maximum against zero. The subshell reverses
+the source patch after the build.
+
+```bash
+git submodule update --init revolta
+(
+  set -e
+  git -C revolta apply ../patches/revolta-gfx950.patch
+  trap 'git -C revolta apply --reverse ../patches/revolta-gfx950.patch' EXIT
+  uv sync --frozen --only-group verification --inexact --reinstall-package revolta
+)
+```
+
+Run `.venv/bin/python verify_amd_relu.py` to check only workgroup zero (CTA 0)
+of `ReLUFloat16Kernel`. Revolta compares its 1,024 outputs against
+`max(x, 0)` using the original launch configuration. The script copies the
+archived assembly unchanged to a temporary `.s` file. Revolta models finite
+real values. The check excludes NaNs, infinities, signed-zero distinctions
+and hardware timing.
+
+Each [gfx950 kernel](compiler_results/gfx950/) has a `kernel.launch.json`
+with the full grid, block, dynamic LDS allocation, buffers and arguments.
+The accompanying `kernel.spec` describes workgroup zero's output, including
+strides between noncontiguous writes. For reduction it describes the first
+tile's contribution to a zero-initialized sum. Direct verification of the
+other kernels still requires support for FP8 inputs or additional AMD
+instructions and assembler syntax in Revolta.
+
 ### Environment variables
 
 Set the API key for the provider you use. The GPU tool paths are read by PTX
@@ -351,6 +382,24 @@ Each run creates a timestamped directory under `--trace-path` containing:
   autotuner configuration.
 - `prices.log`: API cost, appended as responses arrive, with a total per
   pipeline. Speedup JSONs also record `run_cost_usd_so_far`.
+
+### Speedup and API cost
+
+Run `.venv/bin/python plot_speedup_cost_frontier.py` to reproduce the 12-panel
+grid from GPT-6 runs under `output_traces/`. The script reads nested directories,
+so NVIDIA and AMD traces can live in separate folders. Pass another trace root
+as the first argument or use `--output-directory` to change the destination.
+
+The PDF and JPEG in `plots/` show the best run for each GPU, kernel and precision.
+Each point uses that run's cumulative API cost and its own Triton baseline.
+The plot shows gains of at least 1% over the previous displayed point.
+`plots/best_speedups.csv` includes smaller gains and leaves missing results blank.
+Use `--apply-corrections` for remeasured baselines or `--all-figures` for the
+additional paper plots and tables with the full NVIDIA traces.
+
+The [MI350X archive](compiler_results/gfx950/) pairs each best validated AMD
+assembly file with its measurement and source trace path. The full traces are
+local and excluded from Git.
 
 ## Utilities
 

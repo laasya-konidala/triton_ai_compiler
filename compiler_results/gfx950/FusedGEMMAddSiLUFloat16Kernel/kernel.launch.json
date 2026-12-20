@@ -1,0 +1,24 @@
+{
+  "kernel": "kernel",
+  "grid": [16, 16, 1],
+  "block": [512, 1, 1],
+  "dynamic_shared_bytes": 65536,
+  "arrays": [
+    {"name": "a", "kind": "in", "dtype": "f16", "shape": [4096, 4096]},
+    {"name": "b", "kind": "in", "dtype": "f16", "shape": [4096, 4096]},
+    {"name": "d", "kind": "in", "dtype": "f16", "shape": [4096, 4096]},
+    {"name": "c", "kind": "out", "dtype": "f16", "shape": [4096, 4096]}
+  ],
+  "params": [
+    {"name": "a_ptr", "ptr": "a"},
+    {"name": "b_ptr", "ptr": "b"},
+    {"name": "d_ptr", "ptr": "d"},
+    {"name": "c_ptr", "ptr": "c"},
+    {"name": "global_scratch_low", "int": 0},
+    {"name": "global_scratch_high", "int": 0},
+    {"name": "profile_scratch_low", "int": 0},
+    {"name": "profile_scratch_high", "int": 0}
+  ],
+  "spec": "kernel.spec",
+  "dims": {"M": 4096, "N": 4096, "K": 4096, "TM": 256, "TN": 256}
+}

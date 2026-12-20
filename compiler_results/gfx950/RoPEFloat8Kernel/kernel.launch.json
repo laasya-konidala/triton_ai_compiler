@@ -1,0 +1,24 @@
+{
+  "kernel": "kernel",
+  "grid": [4194304, 1, 1],
+  "block": [256, 1, 1],
+  "dynamic_shared_bytes": 0,
+  "arrays": [
+    {"name": "input", "kind": "in", "dtype": "e4m3", "shape": [256, 64, 256, 128]},
+    {"name": "cos", "kind": "in", "dtype": "e4m3", "shape": [256, 128]},
+    {"name": "sin", "kind": "in", "dtype": "e4m3", "shape": [256, 128]},
+    {"name": "output", "kind": "out", "dtype": "f16", "shape": [256, 64, 256, 128]}
+  ],
+  "params": [
+    {"name": "input_ptr", "ptr": "input"},
+    {"name": "cos_ptr", "ptr": "cos"},
+    {"name": "sin_ptr", "ptr": "sin"},
+    {"name": "output_ptr", "ptr": "output"},
+    {"name": "global_scratch_low", "int": 0},
+    {"name": "global_scratch_high", "int": 0},
+    {"name": "profile_scratch_low", "int": 0},
+    {"name": "profile_scratch_high", "int": 0}
+  ],
+  "spec": "kernel.spec",
+  "dims": {"D": 128, "HALF": 64}
+}

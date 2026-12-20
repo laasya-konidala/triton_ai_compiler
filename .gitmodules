@@ -7,3 +7,6 @@
 [submodule "skills/external_skills/ncu-report-skill"]
 	path = skills/external_skills/ncu-report-skill
 	url = https://github.com/mit-han-lab/ncu-report-skill.git
+[submodule "revolta"]
+	path = revolta
+	url = https://github.com/francois141/revolta.git
