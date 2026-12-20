@@ -1,0 +1,134 @@
+{
+  "provider": "openai",
+  "tool_name": "verify_current_ptx",
+  "answer": {
+    "compiles": true,
+    "correct": true,
+    "message": "Compiled, passed correctness, benchmarked successfully",
+    "triton_p20": 0.07600571990013122,
+    "triton_p50": 0.0762264807522297,
+    "triton_p80": 0.07645930391550064,
+    "triton_p90": 0.07667056393623352,
+    "triton_p95": 0.0774982525780797,
+    "triton_p99": 0.08079135422408582,
+    "p20": 0.042795720100402834,
+    "p50": 0.04322773024439812,
+    "p80": 0.04411663979291916,
+    "p90": 0.04467866027355194,
+    "p95": 0.045290632821619506,
+    "p99": 0.04794954723715782,
+    "speedup_vs_triton": 1.7633699553796924,
+    "sanitizer_report": {
+      "tool": "rocjitsu",
+      "available": true,
+      "clean": true,
+      "reports": [
+        {
+          "tool": "rj_waitcheck",
+          "available": true,
+          "target": "gfx950",
+          "returncode": 0,
+          "clean": true,
+          "kernels_analyzed": 1,
+          "error_count": 0,
+          "counter_parity": [
+            {
+              "kernel_name": "kernel",
+              "message": "emitted s_waitcnt vmcnt(0) has no attributable modeled dependency before s_endpgm",
+              "counter": "loadcnt",
+              "emitted_count": 0,
+              "has_required_dependency": false,
+              "required_count": 63,
+              "wait_section_offset_hex": "0x7f8",
+              "wait_instruction": "s_waitcnt vmcnt(0) expcnt(7) lgkmcnt(15)",
+              "consumer_section_offset_hex": "0x7fc",
+              "consumer_instruction": "s_endpgm"
+            }
+          ]
+        },
+        {
+          "tool": "rocjitsu race",
+          "lds_waw": true,
+          "returncode": 0,
+          "clean": true,
+          "dispatched": true
+        }
+      ]
+    },
+    "passed": true,
+    "rocprof_report": {
+      "available": true,
+      "kernel": "kernel",
+      "summary": {
+        "LDS_Block_Size": 0,
+        "Scratch_Size": 0,
+        "VGPR_Count": 32,
+        "Accum_VGPR_Count": 0,
+        "SGPR_Count": 32,
+        "duration_ns": 42320,
+        "Grid_Size": [
+          746496,
+          1,
+          1
+        ],
+        "Workgroup_Size": [
+          1024,
+          1,
+          1
+        ]
+      },
+      "metrics": {
+        "GRBM_GUI_ACTIVE": 812178.0,
+        "SQ_INSTS_LDS": 1049760.0,
+        "SQ_INSTS_MFMA": 419904.0,
+        "SQ_INSTS_SALU": 1947888.0,
+        "SQ_INSTS_VALU": 4175712.0,
+        "SQ_INSTS_VMEM": 1131408.0,
+        "SQ_WAIT_ANY": 52688115.0,
+        "SQ_WAVES": 11664.0,
+        "SQ_WAVE_CYCLES": 118110455.0,
+        "TCC_HIT_sum": 1240877.0,
+        "TCC_MISS_sum": 516508.0,
+        "TCP_TOTAL_READ_sum": 26127360.0,
+        "TCP_TOTAL_WRITE_sum": 2985984.0
+      }
+    }
+  },
+  "run_cost_usd_so_far": 12.0919195,
+  "autotune_metrics": {
+    "operator": "Convolution2DFloat16Kernel",
+    "constexpr_values": {},
+    "selected_config": {
+      "block_m": 128,
+      "block_n": 128,
+      "block_k": 64,
+      "num_warps": 16
+    },
+    "tuning_result": {
+      "parameters": {
+        "block_m": 128,
+        "block_n": 128,
+        "block_k": 64,
+        "num_warps": 16
+      },
+      "latency_ms": 0.07642708737604885,
+      "evaluated_configurations": 144,
+      "rejected_configurations": 0
+    }
+  },
+  "speedup_vs_triton": 1.7633699553796924,
+  "ptx_hyperparameters": {
+    "num_threads_x": 1024,
+    "num_threads_y": 1,
+    "num_threads_z": 1
+  },
+  "candidate": {
+    "ptx": "; Tried optimization: Per-entry wrap selects for ring initialization, p50 0.04349808 ms.\n; Tried optimization: Paired 64-bit ring rotation, p50 0.04356058 ms; post-prefetch rotation, 0.04367002 ms.\n; Tried optimization: Paired rotation with indexed wrap initialization, p50 0.04345895 ms.\n; Tried optimization: Paired-pixel gathers with phase branches: paired-b64 LDS write 0.04473697 ms, b128 write 0.04402217 ms.\n; Tried optimization: Phase-specialized paired gathers: four-address recurrence 0.04436625 ms, two-row recurrence 0.04340784 ms.\n; Tried optimization: Two-row paired gathers with dword-first loads 0.04356973 ms; progressive waits 0.04371445 ms; pre-barrier packing 0.04555059 ms.\n; All paired-gather variants passed correctness and sanitizers; the baseline remained faster at p50 0.04329804 ms.\n\t.amdgcn_target \"amdgcn-amd-amdhsa--gfx950\"\n\t.amdhsa_code_object_version 5\n\t.text\n\t.globl\tkernel\n\t.p2align\t8\n\t.type\tkernel,@function\nkernel:\n.Lfunc_begin0:\n\ts_load_dwordx2 s[2:3], s[0:1], 0x0\n\ts_load_dwordx8 s[4:11], s[0:1], 0x8\n\ts_waitcnt lgkmcnt(0)\n\ts_branch .LBB0_0\n.Ltmp0:\n\t.p2align\t8\n.LBB0_0:\n; Decode the input pixel assigned to each loading thread.\ns_mov_b32 s8, 1472897\ns_mov_b32 s9, 2916\ns_mov_b32 s14, 79536432\ns_mov_b32 s15, 200704\ns_lshl_b32 s12, s12, 7\ns_lshl_b32 s13, s13, 7\nv_and_b32 v1, 127, v0\nv_add_u32 v2, s12, v1\nv_mul_hi_u32 v3, s8, v2\nv_mul_lo_u32 v4, s9, v3\nv_sub_u32 v4, v2, v4\nv_mul_hi_u32 v2, s14, v4\nv_mul_lo_u32 v5, s15, v3\nv_lshl_add_u32 v2, v2, 1, v4\nv_add_u32 v5, v5, v2\nv_lshlrev_b32 v5, 1, v5\nv_lshrrev_b32 v6, 7, v0\n; Each loader gathers eight consecutive K terms into two four-half groups.\nv_lshlrev_b32 v7, 11, v6\nv_lshl_add_u32 v7, v1, 3, v7\nv_add_u32 v7, 16384, v7\nv_lshlrev_b32 v6, 3, v6\nv_lshrrev_b32 v8, 3, v0\nv_add_u32 v2, s13, v8\ns_mov_b32 s15, 1152\nv_mul_lo_u32 v9, s15, v2\nv_and_b32 v2, 7, v0\nv_lshl_add_u32 v9, v2, 4, v9\nv_lshlrev_b32 v10, 11, v2\nv_lshl_add_u32 v10, v8, 3, v10\n; Sixteen waves cover the four-by-four array of 32-by-32 output tiles.\nv_and_b32 v1, 31, v0\nv_lshrrev_b32 v2, 6, v0\nv_and_b32 v3, 3, v2\nv_lshl_add_u32 v3, v3, 5, v1\nv_lshrrev_b32 v2, 2, v2\nv_lshl_add_u32 v2, v2, 5, v1\nv_and_b32 v4, 32, v0\nv_lshlrev_b32 v4, 6, v4\nv_lshl_add_u32 v11, v3, 3, v4\nv_add_u32 v11, 16384, v11\nv_lshl_add_u32 v12, v2, 3, v4\n; Decode the NCHW output column and the first accumulator row.\nv_add_u32 v3, s12, v3\nv_mul_hi_u32 v1, s8, v3\nv_mul_lo_u32 v2, s9, v1\nv_sub_u32 v3, v3, v2\ns_mov_b32 s15, 373248\nv_mul_lo_u32 v13, s15, v1\nv_add_u32 v13, v13, v3\nv_lshrrev_b32 v1, 8, v0\nv_lshlrev_b32 v1, 5, v1\nv_and_b32 v2, 32, v0\nv_lshrrev_b32 v2, 3, v2\nv_add3_u32 v1, v1, v2, s13\nv_mul_lo_u32 v1, s9, v1\nv_add_u32 v13, v13, v1\nv_lshlrev_b32 v13, 1, v13\n; Initialize eight persistent NCHW gather addresses for consecutive K terms.\nv_mov_b32 v61, v5\nv_mov_b32 v14, v6\ns_mov_b32 s8, 0x1c71c71d\ns_mov_b32 s9, 0x55555556\ns_mov_b32 s14, 3136\nv_mul_hi_u32 v15, s8, v14\nv_mul_lo_u32 v57, 9, v15\nv_sub_u32 v60, v14, v57\nv_mul_hi_u32 v56, s9, v60\nv_mul_lo_u32 v15, s14, v15\nv_mul_lo_u32 v56, 53, v56\nv_add3_u32 v15, v15, v56, v60\nv_lshl_add_u32 v0, v15, 1, v61\nv_readfirstlane_b32 s12, v60\nv_add_u32 v14, 1, v14\nv_mul_hi_u32 v15, s8, v14\nv_mul_lo_u32 v57, 9, v15\nv_sub_u32 v60, v14, v57\nv_mul_hi_u32 v56, s9, v60\nv_mul_lo_u32 v15, s14, v15\nv_mul_lo_u32 v56, 53, v56\nv_add3_u32 v15, v15, v56, v60\nv_lshl_add_u32 v1, v15, 1, v61\nv_add_u32 v14, 1, v14\nv_mul_hi_u32 v15, s8, v14\nv_mul_lo_u32 v57, 9, v15\nv_sub_u32 v60, v14, v57\nv_mul_hi_u32 v56, s9, v60\nv_mul_lo_u32 v15, s14, v15\nv_mul_lo_u32 v56, 53, v56\nv_add3_u32 v15, v15, v56, v60\nv_lshl_add_u32 v2, v15, 1, v61\nv_add_u32 v14, 1, v14\nv_mul_hi_u32 v15, s8, v14\nv_mul_lo_u32 v57, 9, v15\nv_sub_u32 v60, v14, v57\nv_mul_hi_u32 v56, s9, v60\nv_mul_lo_u32 v15, s14, v15\nv_mul_lo_u32 v56, 53, v56\nv_add3_u32 v15, v15, v56, v60\nv_lshl_add_u32 v3, v15, 1, v61\nv_add_u32 v14, 1, v14\nv_mul_hi_u32 v15, s8, v14\nv_mul_lo_u32 v57, 9, v15\nv_sub_u32 v60, v14, v57\nv_mul_hi_u32 v56, s9, v60\nv_mul_lo_u32 v15, s14, v15\nv_mul_lo_u32 v56, 53, v56\nv_add3_u32 v15, v15, v56, v60\nv_lshl_add_u32 v4, v15, 1, v61\nv_add_u32 v14, 1, v14\nv_mul_hi_u32 v15, s8, v14\nv_mul_lo_u32 v57, 9, v15\nv_sub_u32 v60, v14, v57\nv_mul_hi_u32 v56, s9, v60\nv_mul_lo_u32 v15, s14, v15\nv_mul_lo_u32 v56, 53, v56\nv_add3_u32 v15, v15, v56, v60\nv_lshl_add_u32 v5, v15, 1, v61\nv_add_u32 v14, 1, v14\nv_mul_hi_u32 v15, s8, v14\nv_mul_lo_u32 v57, 9, v15\nv_sub_u32 v60, v14, v57\nv_mul_hi_u32 v56, s9, v60\nv_mul_lo_u32 v15, s14, v15\nv_mul_lo_u32 v56, 53, v56\nv_add3_u32 v15, v15, v56, v60\nv_lshl_add_u32 v6, v15, 1, v61\nv_add_u32 v14, 1, v14\nv_mul_hi_u32 v15, s8, v14\nv_mul_lo_u32 v57, 9, v15\nv_sub_u32 v60, v14, v57\nv_mul_hi_u32 v56, s9, v60\nv_mul_lo_u32 v15, s14, v15\nv_mul_lo_u32 v56, 53, v56\nv_add3_u32 v15, v15, v56, v60\nv_lshl_add_u32 v8, v15, 1, v61\n; Precompute the nine wave-uniform K+=64 byte increments once.\n; A contiguous ring permits a single indexed write of the wrap increment.\ns_mov_b32 s0, s12\ns_mul_hi_u32 s1, s0, 0x55555556\ns_mul_i32 s1, s1, 3\ns_sub_u32 s1, s0, s1\ns_mov_b32 s18, 43906\ns_mov_b32 s19, 44012\ns_cmp_eq_u32 s1, 2\ns_cselect_b32 s8, s19, s18\ns_cmp_eq_u32 s1, 1\ns_cselect_b32 s9, s19, s18\ns_cmp_eq_u32 s1, 0\ns_cselect_b32 s10, s19, s18\ns_mov_b32 s11, s8\ns_mov_b32 s12, s9\ns_mov_b32 s13, s10\ns_mov_b32 s14, s8\ns_mov_b32 s15, s9\ns_mov_b32 s16, s10\ns_sub_u32 m0, 8, s0\ns_mov_b32 s19, 49948\ns_movreld_b32 s8, s19\n; Initialize sixteen float accumulators.\nv_mov_b32 v40, 0\nv_mov_b32 v41, 0\nv_mov_b32 v42, 0\nv_mov_b32 v43, 0\nv_mov_b32 v44, 0\nv_mov_b32 v45, 0\nv_mov_b32 v46, 0\nv_mov_b32 v47, 0\nv_mov_b32 v48, 0\nv_mov_b32 v49, 0\nv_mov_b32 v50, 0\nv_mov_b32 v51, 0\nv_mov_b32 v52, 0\nv_mov_b32 v53, 0\nv_mov_b32 v54, 0\nv_mov_b32 v55, 0\ns_mov_b32 s17, 0\n.Lconv_prefetch:\n; Prefetch the next patch without repeating integer coordinate division.\nglobal_load_dwordx4 v[56:59], v9, s[4:5]\nglobal_load_ushort v16, v0, s[2:3]\nglobal_load_ushort v17, v1, s[2:3]\nglobal_load_ushort v18, v2, s[2:3]\nglobal_load_ushort v19, v3, s[2:3]\nglobal_load_ushort v20, v4, s[2:3]\nglobal_load_ushort v21, v5, s[2:3]\nglobal_load_ushort v22, v6, s[2:3]\nglobal_load_ushort v23, v8, s[2:3]\ns_cmp_eq_u32 s17, 0\ns_cbranch_scc1 .Lconv_publish\n.Lconv_compute:\n; Each paired LDS read assembles eight K terms for a K16 matrix operand.\nds_read2_b64 v[24:27], v12 offset0:0 offset1:128\nds_read2_b64 v[28:31], v11 offset0:0 offset1:128\nv_add_u32 v14, 4096, v12\nv_add_u32 v15, 4096, v11\nds_read2_b64 v[32:35], v14 offset0:0 offset1:128\nds_read2_b64 v[36:39], v15 offset0:0 offset1:128\ns_waitcnt lgkmcnt(2)\nv_mfma_f32_32x32x16_f16 v[40:55], v[24:27], v[28:31], v[40:55]\nv_add_u32 v14, 4096, v14\nv_add_u32 v15, 4096, v15\nds_read2_b64 v[24:27], v14 offset0:0 offset1:128\nds_read2_b64 v[28:31], v15 offset0:0 offset1:128\ns_waitcnt lgkmcnt(2)\nv_mfma_f32_32x32x16_f16 v[40:55], v[32:35], v[36:39], v[40:55]\nv_add_u32 v14, 4096, v14\nv_add_u32 v15, 4096, v15\nds_read2_b64 v[32:35], v14 offset0:0 offset1:128\nds_read2_b64 v[36:39], v15 offset0:0 offset1:128\ns_waitcnt lgkmcnt(2)\nv_mfma_f32_32x32x16_f16 v[40:55], v[24:27], v[28:31], v[40:55]\ns_waitcnt lgkmcnt(0)\nv_mfma_f32_32x32x16_f16 v[40:55], v[32:35], v[36:39], v[40:55]\n; Finish shared reads before replacing the current tile.\ns_barrier\ns_cmp_eq_u32 s17, 9\ns_cbranch_scc1 .Lconv_output\n.Lconv_publish:\ns_waitcnt vmcnt(8)\nds_write2_b64 v10, v[56:57], v[58:59] offset0:0 offset1:128\ns_waitcnt vmcnt(6)\nv_lshl_or_b32 v16, v17, 16, v16\ns_waitcnt vmcnt(4)\nv_lshl_or_b32 v17, v19, 16, v18\ns_waitcnt vmcnt(2)\nv_lshl_or_b32 v18, v21, 16, v20\ns_waitcnt vmcnt(0)\nv_lshl_or_b32 v19, v23, 16, v22\nds_write2_b64 v7, v[16:17], v[18:19] offset0:0 offset1:128\ns_waitcnt lgkmcnt(0)\ns_barrier\ns_add_u32 s17, s17, 1\ns_add_u32 s4, s4, 128\ns_addc_u32 s5, s5, 0\ns_cmp_eq_u32 s17, 9\ns_cbranch_scc1 .Lconv_compute\n; Apply the eight current increments without residue-dependent decisions.\nv_add_u32 v0, s8, v0\nv_add_u32 v1, s9, v1\nv_add_u32 v2, s10, v2\nv_add_u32 v3, s11, v3\nv_add_u32 v4, s12, v4\nv_add_u32 v5, s13, v5\nv_add_u32 v6, s14, v6\nv_add_u32 v8, s15, v8\n; Rotate the nine-entry SGPR ring left for the following transition.\ns_mov_b32 s0, s8\ns_mov_b32 s8, s9\ns_mov_b32 s9, s10\ns_mov_b32 s10, s11\ns_mov_b32 s11, s12\ns_mov_b32 s12, s13\ns_mov_b32 s13, s14\ns_mov_b32 s14, s15\ns_mov_b32 s15, s16\ns_mov_b32 s16, s0\ns_branch .Lconv_prefetch\n.Lconv_output:\n; Drain prefetches before reusing their registers for half-precision output.\ns_waitcnt vmcnt(0)\nv_cvt_f16_f32 v16, v40\nv_cvt_f16_f32 v17, v41\nv_cvt_f16_f32 v18, v42\nv_cvt_f16_f32 v19, v43\nv_cvt_f16_f32 v20, v44\nv_cvt_f16_f32 v21, v45\nv_cvt_f16_f32 v22, v46\nv_cvt_f16_f32 v23, v47\nv_cvt_f16_f32 v24, v48\nv_cvt_f16_f32 v25, v49\nv_cvt_f16_f32 v26, v50\nv_cvt_f16_f32 v27, v51\nv_cvt_f16_f32 v28, v52\nv_cvt_f16_f32 v29, v53\nv_cvt_f16_f32 v30, v54\nv_cvt_f16_f32 v31, v55\n; Store the sixteen NCHW channel rows owned by this lane.\nglobal_store_short v13, v16, s[6:7]\nv_add_u32 v13, 5832, v13\nglobal_store_short v13, v17, s[6:7]\nv_add_u32 v13, 5832, v13\nglobal_store_short v13, v18, s[6:7]\nv_add_u32 v13, 5832, v13\nglobal_store_short v13, v19, s[6:7]\nv_add_u32 v13, 29160, v13\nglobal_store_short v13, v20, s[6:7]\nv_add_u32 v13, 5832, v13\nglobal_store_short v13, v21, s[6:7]\nv_add_u32 v13, 5832, v13\nglobal_store_short v13, v22, s[6:7]\nv_add_u32 v13, 5832, v13\nglobal_store_short v13, v23, s[6:7]\nv_add_u32 v13, 29160, v13\nglobal_store_short v13, v24, s[6:7]\nv_add_u32 v13, 5832, v13\nglobal_store_short v13, v25, s[6:7]\nv_add_u32 v13, 5832, v13\nglobal_store_short v13, v26, s[6:7]\nv_add_u32 v13, 5832, v13\nglobal_store_short v13, v27, s[6:7]\nv_add_u32 v13, 29160, v13\nglobal_store_short v13, v28, s[6:7]\nv_add_u32 v13, 5832, v13\nglobal_store_short v13, v29, s[6:7]\nv_add_u32 v13, 5832, v13\nglobal_store_short v13, v30, s[6:7]\nv_add_u32 v13, 5832, v13\nglobal_store_short v13, v31, s[6:7]\ns_waitcnt vmcnt(0)\ns_endpgm\n\t.section\t.rodata,\"a\",@progbits\n\t.p2align\t6, 0x0\n\t.amdhsa_kernel kernel\n\t\t.amdhsa_group_segment_fixed_size 0\n\t\t.amdhsa_private_segment_fixed_size 0\n\t\t.amdhsa_kernarg_size 40\n\t\t.amdhsa_user_sgpr_count 12\n\t\t.amdhsa_user_sgpr_dispatch_ptr 0\n\t\t.amdhsa_user_sgpr_queue_ptr 0\n\t\t.amdhsa_user_sgpr_kernarg_segment_ptr 1\n\t\t.amdhsa_user_sgpr_dispatch_id 0\n\t\t.amdhsa_user_sgpr_kernarg_preload_length 10\n\t\t.amdhsa_user_sgpr_kernarg_preload_offset 0\n\t\t.amdhsa_user_sgpr_private_segment_size 0\n\t\t.amdhsa_uses_dynamic_stack 0\n\t\t.amdhsa_enable_private_segment 0\n\t\t.amdhsa_system_sgpr_workgroup_id_x 1\n\t\t.amdhsa_system_sgpr_workgroup_id_y 1\n\t\t.amdhsa_system_sgpr_workgroup_id_z 0\n\t\t.amdhsa_system_sgpr_workgroup_info 0\n\t\t.amdhsa_system_vgpr_workitem_id 0\n\t\t.amdhsa_next_free_vgpr 62\n\t\t.amdhsa_next_free_sgpr 20\n\t\t.amdhsa_accum_offset 64\n\t\t.amdhsa_reserve_vcc 0\n\t\t.amdhsa_reserve_xnack_mask 1\n\t\t.amdhsa_float_round_mode_32 0\n\t\t.amdhsa_float_round_mode_16_64 0\n\t\t.amdhsa_float_denorm_mode_32 3\n\t\t.amdhsa_float_denorm_mode_16_64 3\n\t\t.amdhsa_dx10_clamp 1\n\t\t.amdhsa_ieee_mode 1\n\t\t.amdhsa_fp16_overflow 0\n\t\t.amdhsa_tg_split 0\n\t\t.amdhsa_exception_fp_ieee_invalid_op 0\n\t\t.amdhsa_exception_fp_denorm_src 0\n\t\t.amdhsa_exception_fp_ieee_div_zero 0\n\t\t.amdhsa_exception_fp_ieee_overflow 0\n\t\t.amdhsa_exception_fp_ieee_underflow 0\n\t\t.amdhsa_exception_fp_ieee_inexact 0\n\t\t.amdhsa_exception_int_div_zero 0\n\t.end_amdhsa_kernel\n\t.text\n.Lfunc_end0:\n\t.size\tkernel, .Lfunc_end0-kernel\n\t.set kernel.num_vgpr, 62\n\t.set kernel.num_agpr, 0\n\t.set kernel.numbered_sgpr, 20\n\t.set kernel.num_named_barrier, 0\n\t.set kernel.private_seg_size, 0\n\t.set kernel.uses_vcc, 0\n\t.set kernel.uses_flat_scratch, 0\n\t.set kernel.has_dyn_sized_stack, 0\n\t.set kernel.has_recursion, 0\n\t.set kernel.has_indirect_call, 0\n\t.text\n\t.p2alignl 6, 3212836864\n\t.fill 256, 4, 3212836864\n\t.text\n\t.section\t\".note.GNU-stack\",\"\",@progbits\n\t.amdgpu_metadata\n---\namdhsa.kernels:\n  - .agpr_count:     0\n    .args:\n      - .address_space:  global\n        .offset:         0\n        .size:           8\n        .value_kind:     global_buffer\n      - .address_space:  global\n        .offset:         8\n        .size:           8\n        .value_kind:     global_buffer\n      - .address_space:  global\n        .offset:         16\n        .size:           8\n        .value_kind:     global_buffer\n      - .address_space:  global\n        .offset:         24\n        .size:           8\n        .value_kind:     global_buffer\n      - .address_space:  global\n        .offset:         32\n        .size:           8\n        .value_kind:     global_buffer\n    .group_segment_fixed_size: 0\n    .kernarg_segment_align: 8\n    .kernarg_segment_size: 40\n    .max_flat_workgroup_size: 1024\n    .name:           kernel\n    .private_segment_fixed_size: 0\n    .sgpr_count:     26\n    .sgpr_spill_count: 0\n    .symbol:         kernel.kd\n    .uniform_work_group_size: 1\n    .uses_dynamic_stack: false\n    .vgpr_count:     62\n    .vgpr_spill_count: 0\n    .wavefront_size: 64\namdhsa.target:   amdgcn-amd-amdhsa--gfx950\namdhsa.version:\n  - 1\n  - 2\n...\n\n\t.end_amdgpu_metadata\n",
+    "num_threads_x": 1024,
+    "num_threads_y": 1,
+    "num_threads_z": 1,
+    "difficulties": []
+  },
+  "source": "output_traces/mi350x/261220032040_Convolution2DFloat16Kernel_gpt-6-astra_max/tool_output/048_verify_current_ptx.json",
+  "gpu_type": "AMD Instinct MI350X"
+}

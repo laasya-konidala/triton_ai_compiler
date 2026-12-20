@@ -1,0 +1,71 @@
+{
+  "provider": "openai",
+  "tool_name": "launch_verifier",
+  "answer": {
+    "compiles": true,
+    "correct": true,
+    "message": "Compiled, passed correctness, benchmarked successfully",
+    "triton_p20": 0.006756799798458815,
+    "triton_p50": 0.006836799941956997,
+    "triton_p80": 0.00687999976798892,
+    "triton_p90": 0.006959219910204411,
+    "triton_p95": 0.0075184519942849875,
+    "triton_p99": 0.011145485931448637,
+    "p20": 0.006759199788793921,
+    "p50": 0.00680116000585258,
+    "p80": 0.00687999976798892,
+    "p90": 0.0069397378917783505,
+    "p95": 0.007488073097541927,
+    "p99": 0.011086510119587181,
+    "speedup_vs_triton": 1.0052402731407213,
+    "sanitizer_report": {
+      "tool": "rocjitsu",
+      "available": true,
+      "clean": true,
+      "reports": [
+        {
+          "tool": "rj_waitcheck",
+          "available": true,
+          "target": "gfx950",
+          "returncode": 0,
+          "clean": true,
+          "kernels_analyzed": 1,
+          "error_count": 0
+        }
+      ]
+    },
+    "passed": true
+  },
+  "run_cost_usd_so_far": 0.38149649999999996,
+  "autotune_metrics": {
+    "operator": "SiLUFloat8Kernel",
+    "constexpr_values": {},
+    "selected_config": {
+      "block_size": 256,
+      "num_warps": 4
+    },
+    "tuning_result": {
+      "parameters": {
+        "block_size": 256,
+        "num_warps": 4
+      },
+      "latency_ms": 0.006940115148818251,
+      "evaluated_configurations": 21,
+      "rejected_configurations": 0
+    }
+  },
+  "speedup_vs_triton": 1.0052402731407213,
+  "ptx_hyperparameters": {
+    "num_threads_x": 256,
+    "num_threads_y": 1,
+    "num_threads_z": 1
+  },
+  "candidate": {
+    "ptx": "\t.amdgcn_target \"amdgcn-amd-amdhsa--gfx950\"\n\t.amdhsa_code_object_version 5\n\t.text\n\t.globl\tkernel\n\t.p2align\t8\n\t.type\tkernel,@function\nkernel:\n.Lfunc_begin0:\n\ts_load_dwordx2 s[2:3], s[0:1], 0x0\n\ts_load_dwordx4 s[4:7], s[0:1], 0x8\n\ts_load_dwordx2 s[8:9], s[0:1], 0x18\n\ts_waitcnt lgkmcnt(0)\n\ts_branch .LBB0_0\n.Ltmp0:\n\t.p2align\t8\n.LBB0_0:\n; Compute the contiguous input byte index.\ns_lshl_b32 s10, s10, 8\nv_add_u32 v0, s10, v0\n; Load and convert the E4M3FN input.\nglobal_load_ubyte v1, v0, s[2:3]\ns_waitcnt vmcnt(0)\nv_cvt_f32_fp8 v1, v1\n; Evaluate the exponential and reciprocal, spacing their consumers.\nv_mul_f32 v2, 0xbfb8aa3b, v1\nv_exp_f32 v2, v2\ns_nop 0\nv_add_f32 v2, 1.0, v2\nv_rcp_f32 v2, v2\ns_nop 0\nv_mul_f32 v1, v1, v2\n; Convert to FP16 and store the output element.\nv_cvt_f16_f32 v1, v1\nv_lshlrev_b32 v0, 1, v0\nglobal_store_short v0, v1, s[4:5]\ns_waitcnt vmcnt(0)\ns_endpgm\n\t.section\t.rodata,\"a\",@progbits\n\t.p2align\t6, 0x0\n\t.amdhsa_kernel kernel\n\t\t.amdhsa_group_segment_fixed_size 0\n\t\t.amdhsa_private_segment_fixed_size 0\n\t\t.amdhsa_kernarg_size 32\n\t\t.amdhsa_user_sgpr_count 10\n\t\t.amdhsa_user_sgpr_dispatch_ptr 0\n\t\t.amdhsa_user_sgpr_queue_ptr 0\n\t\t.amdhsa_user_sgpr_kernarg_segment_ptr 1\n\t\t.amdhsa_user_sgpr_dispatch_id 0\n\t\t.amdhsa_user_sgpr_kernarg_preload_length 8\n\t\t.amdhsa_user_sgpr_kernarg_preload_offset 0\n\t\t.amdhsa_user_sgpr_private_segment_size 0\n\t\t.amdhsa_uses_dynamic_stack 0\n\t\t.amdhsa_enable_private_segment 0\n\t\t.amdhsa_system_sgpr_workgroup_id_x 1\n\t\t.amdhsa_system_sgpr_workgroup_id_y 0\n\t\t.amdhsa_system_sgpr_workgroup_id_z 0\n\t\t.amdhsa_system_sgpr_workgroup_info 0\n\t\t.amdhsa_system_vgpr_workitem_id 0\n\t\t.amdhsa_next_free_vgpr 8\n\t\t.amdhsa_next_free_sgpr 11\n\t\t.amdhsa_accum_offset 8\n\t\t.amdhsa_reserve_vcc 1\n\t\t.amdhsa_reserve_xnack_mask 1\n\t\t.amdhsa_float_round_mode_32 0\n\t\t.amdhsa_float_round_mode_16_64 0\n\t\t.amdhsa_float_denorm_mode_32 3\n\t\t.amdhsa_float_denorm_mode_16_64 3\n\t\t.amdhsa_dx10_clamp 1\n\t\t.amdhsa_ieee_mode 1\n\t\t.amdhsa_fp16_overflow 0\n\t\t.amdhsa_tg_split 0\n\t\t.amdhsa_exception_fp_ieee_invalid_op 0\n\t\t.amdhsa_exception_fp_denorm_src 0\n\t\t.amdhsa_exception_fp_ieee_div_zero 0\n\t\t.amdhsa_exception_fp_ieee_overflow 0\n\t\t.amdhsa_exception_fp_ieee_underflow 0\n\t\t.amdhsa_exception_fp_ieee_inexact 0\n\t\t.amdhsa_exception_int_div_zero 0\n\t.end_amdhsa_kernel\n\t.text\n.Lfunc_end0:\n\t.size\tkernel, .Lfunc_end0-kernel\n\t.set kernel.num_vgpr, 8\n\t.set kernel.num_agpr, 0\n\t.set kernel.numbered_sgpr, 11\n\t.set kernel.num_named_barrier, 0\n\t.set kernel.private_seg_size, 0\n\t.set kernel.uses_vcc, 1\n\t.set kernel.uses_flat_scratch, 0\n\t.set kernel.has_dyn_sized_stack, 0\n\t.set kernel.has_recursion, 0\n\t.set kernel.has_indirect_call, 0\n\t.text\n\t.p2alignl 6, 3212836864\n\t.fill 256, 4, 3212836864\n\t.text\n\t.section\t\".note.GNU-stack\",\"\",@progbits\n\t.amdgpu_metadata\n---\namdhsa.kernels:\n  - .agpr_count:     0\n    .args:\n      - .address_space:  global\n        .offset:         0\n        .size:           8\n        .value_kind:     global_buffer\n      - .address_space:  global\n        .offset:         8\n        .size:           8\n        .value_kind:     global_buffer\n      - .address_space:  global\n        .offset:         16\n        .size:           8\n        .value_kind:     global_buffer\n      - .address_space:  global\n        .offset:         24\n        .size:           8\n        .value_kind:     global_buffer\n    .group_segment_fixed_size: 0\n    .kernarg_segment_align: 8\n    .kernarg_segment_size: 32\n    .max_flat_workgroup_size: 256\n    .name:           kernel\n    .private_segment_fixed_size: 0\n    .sgpr_count:     17\n    .sgpr_spill_count: 0\n    .symbol:         kernel.kd\n    .uniform_work_group_size: 1\n    .uses_dynamic_stack: false\n    .vgpr_count:     8\n    .vgpr_spill_count: 0\n    .wavefront_size: 64\namdhsa.target:   amdgcn-amd-amdhsa--gfx950\namdhsa.version:\n  - 1\n  - 2\n...\n\n\t.end_amdgpu_metadata\n",
+    "num_threads_x": 256,
+    "num_threads_y": 1,
+    "num_threads_z": 1
+  },
+  "source": "output_traces/mi350x/261219133025_SiLUFloat8Kernel_gpt-6-astra_medium/tool_output/008_launch_verifier.json",
+  "gpu_type": "AMD Instinct MI350X"
+}

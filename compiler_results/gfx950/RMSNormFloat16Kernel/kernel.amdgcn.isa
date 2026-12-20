@@ -1,0 +1,215 @@
+	.amdgcn_target "amdgcn-amd-amdhsa--gfx950"
+	.amdhsa_code_object_version 5
+	.text
+	.globl	kernel
+	.p2align	8
+	.type	kernel,@function
+kernel:
+.Lfunc_begin0:
+	s_load_dwordx2 s[2:3], s[0:1], 0x0
+	s_load_dwordx8 s[4:11], s[0:1], 0x8
+	s_waitcnt lgkmcnt(0)
+	s_branch .LBB0_0
+.Ltmp0:
+	.p2align	8
+.LBB0_0:
+; Advance all three pointers to this 4096-element row.
+s_lshl_b32 s12, s12, 13
+s_add_u32 s2, s2, s12
+s_addc_u32 s3, s3, 0
+s_add_u32 s4, s4, s12
+s_addc_u32 s5, s5, 0
+s_add_u32 s6, s6, s12
+s_addc_u32 s7, s7, 0
+; Each thread loads four consecutive half values and their weights.
+v_lshlrev_b32 v0, 3, v0
+global_load_dwordx2 v[2:3], v0, s[2:3]
+global_load_dwordx2 v[8:9], v0, s[4:5]
+s_waitcnt vmcnt(0)
+v_cvt_f32_f16 v4, v2
+v_lshrrev_b32 v5, 16, v2
+v_cvt_f32_f16 v5, v5
+v_cvt_f32_f16 v2, v3
+v_lshrrev_b32 v3, 16, v3
+v_cvt_f32_f16 v3, v3
+; Form a per-thread sum and prepare one LDS slot per wave.
+v_mul_f32 v6, v4, v4
+v_fma_f32 v6, v5, v5, v6
+v_fma_f32 v6, v2, v2, v6
+v_fma_f32 v6, v3, v3, v6
+v_readfirstlane_b32 s10, v0
+s_lshr_b32 s10, s10, 7
+v_mov_b32 v1, s10
+v_and_b32 v7, 0x1f8, v0
+v_cmp_eq_u32 vcc, 0x1f8, v7
+; Reduce each wave into lane 63 with DPP row shifts and broadcasts.
+v_add_f32_dpp v6, v6, v6 row_shr:1 row_mask:0xf bank_mask:0xf bound_ctrl:0
+s_nop 1
+v_add_f32_dpp v6, v6, v6 row_shr:2 row_mask:0xf bank_mask:0xf bound_ctrl:0
+s_nop 1
+v_add_f32_dpp v6, v6, v6 row_shr:4 row_mask:0xf bank_mask:0xf bound_ctrl:0
+s_nop 1
+v_add_f32_dpp v6, v6, v6 row_shr:8 row_mask:0xf bank_mask:0xf bound_ctrl:0
+s_nop 1
+v_add_f32_dpp v6, v6, v6 row_bcast:15 row_mask:0xa bank_mask:0xf bound_ctrl:0
+s_nop 1
+v_add_f32_dpp v6, v6, v6 row_bcast:31 row_mask:0xc bank_mask:0xf bound_ctrl:0
+; Stage sixteen wave sums in the 64-byte dynamic LDS area.
+s_and_saveexec_b64 s[8:9], vcc
+ds_write_b32 v1, v6
+s_mov_b64 exec, s[8:9]
+s_waitcnt lgkmcnt(0)
+s_barrier
+; Every wave reads and reduces the sixteen partial sums.
+v_and_b32 v7, 0x78, v0
+v_lshrrev_b32 v7, 1, v7
+ds_read_b32 v6, v7
+s_waitcnt lgkmcnt(0)
+v_add_f32_dpp v6, v6, v6 row_shr:1 row_mask:0xf bank_mask:0xf bound_ctrl:0
+s_nop 1
+v_add_f32_dpp v6, v6, v6 row_shr:2 row_mask:0xf bank_mask:0xf bound_ctrl:0
+s_nop 1
+v_add_f32_dpp v6, v6, v6 row_shr:4 row_mask:0xf bank_mask:0xf bound_ctrl:0
+s_nop 1
+v_add_f32_dpp v6, v6, v6 row_shr:8 row_mask:0xf bank_mask:0xf bound_ctrl:0
+s_nop 1
+v_readlane_b32 s12, v6, 15
+; Broadcast the row inverse RMS.
+v_mov_b32 v6, s12
+v_mul_f32 v6, 0x39800000, v6
+v_add_f32 v6, 0x358637bd, v6
+v_rsq_f32 v6, v6
+; Unpack the weights while the reciprocal-square-root result becomes ready.
+v_cvt_f32_f16 v1, v8
+v_lshrrev_b32 v10, 16, v8
+v_cvt_f32_f16 v10, v10
+v_cvt_f32_f16 v8, v9
+v_lshrrev_b32 v9, 16, v9
+v_cvt_f32_f16 v9, v9
+; Preserve the fp32 multiplication order: input, inverse RMS, then weight.
+v_mul_f32 v4, v6, v4
+v_mul_f32 v5, v6, v5
+v_mul_f32 v2, v6, v2
+v_mul_f32 v3, v6, v3
+v_mul_f32 v4, v1, v4
+v_mul_f32 v5, v10, v5
+v_mul_f32 v2, v8, v2
+v_mul_f32 v3, v9, v3
+; Round to half, pack adjacent results, and store the four output elements.
+v_cvt_f16_f32 v4, v4
+v_cvt_f16_f32 v5, v5
+v_cvt_f16_f32 v2, v2
+v_cvt_f16_f32 v3, v3
+v_lshlrev_b32 v5, 16, v5
+v_lshlrev_b32 v3, 16, v3
+v_or_b32 v4, v4, v5
+v_or_b32 v5, v2, v3
+global_store_dwordx2 v0, v[4:5], s[6:7]
+s_waitcnt vmcnt(0)
+s_endpgm
+	.section	.rodata,"a",@progbits
+	.p2align	6, 0x0
+	.amdhsa_kernel kernel
+		.amdhsa_group_segment_fixed_size 0
+		.amdhsa_private_segment_fixed_size 0
+		.amdhsa_kernarg_size 40
+		.amdhsa_user_sgpr_count 12
+		.amdhsa_user_sgpr_dispatch_ptr 0
+		.amdhsa_user_sgpr_queue_ptr 0
+		.amdhsa_user_sgpr_kernarg_segment_ptr 1
+		.amdhsa_user_sgpr_dispatch_id 0
+		.amdhsa_user_sgpr_kernarg_preload_length 10
+		.amdhsa_user_sgpr_kernarg_preload_offset 0
+		.amdhsa_user_sgpr_private_segment_size 0
+		.amdhsa_uses_dynamic_stack 0
+		.amdhsa_enable_private_segment 0
+		.amdhsa_system_sgpr_workgroup_id_x 1
+		.amdhsa_system_sgpr_workgroup_id_y 0
+		.amdhsa_system_sgpr_workgroup_id_z 0
+		.amdhsa_system_sgpr_workgroup_info 0
+		.amdhsa_system_vgpr_workitem_id 0
+		.amdhsa_next_free_vgpr 11
+		.amdhsa_next_free_sgpr 13
+		.amdhsa_accum_offset 12
+		.amdhsa_reserve_vcc 1
+		.amdhsa_reserve_xnack_mask 1
+		.amdhsa_float_round_mode_32 0
+		.amdhsa_float_round_mode_16_64 0
+		.amdhsa_float_denorm_mode_32 3
+		.amdhsa_float_denorm_mode_16_64 3
+		.amdhsa_dx10_clamp 1
+		.amdhsa_ieee_mode 1
+		.amdhsa_fp16_overflow 0
+		.amdhsa_tg_split 0
+		.amdhsa_exception_fp_ieee_invalid_op 0
+		.amdhsa_exception_fp_denorm_src 0
+		.amdhsa_exception_fp_ieee_div_zero 0
+		.amdhsa_exception_fp_ieee_overflow 0
+		.amdhsa_exception_fp_ieee_underflow 0
+		.amdhsa_exception_fp_ieee_inexact 0
+		.amdhsa_exception_int_div_zero 0
+	.end_amdhsa_kernel
+	.text
+.Lfunc_end0:
+	.size	kernel, .Lfunc_end0-kernel
+	.set kernel.num_vgpr, 11
+	.set kernel.num_agpr, 0
+	.set kernel.numbered_sgpr, 13
+	.set kernel.num_named_barrier, 0
+	.set kernel.private_seg_size, 0
+	.set kernel.uses_vcc, 1
+	.set kernel.uses_flat_scratch, 0
+	.set kernel.has_dyn_sized_stack, 0
+	.set kernel.has_recursion, 0
+	.set kernel.has_indirect_call, 0
+	.text
+	.p2alignl 6, 3212836864
+	.fill 256, 4, 3212836864
+	.text
+	.section	".note.GNU-stack","",@progbits
+	.amdgpu_metadata
+---
+amdhsa.kernels:
+  - .agpr_count:     0
+    .args:
+      - .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         24
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+    .group_segment_fixed_size: 0
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 40
+    .max_flat_workgroup_size: 1024
+    .name:           kernel
+    .private_segment_fixed_size: 0
+    .sgpr_count:     19
+    .sgpr_spill_count: 0
+    .symbol:         kernel.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     11
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+amdhsa.target:   amdgcn-amd-amdhsa--gfx950
+amdhsa.version:
+  - 1
+  - 2
+...
+
+	.end_amdgpu_metadata

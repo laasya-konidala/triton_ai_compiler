@@ -1,0 +1,248 @@
+	.amdgcn_target "amdgcn-amd-amdhsa--gfx950"
+	.amdhsa_code_object_version 5
+	.text
+	.globl	kernel
+	.p2align	8
+	.type	kernel,@function
+kernel:
+.Lfunc_begin0:
+	s_load_dwordx2 s[2:3], s[0:1], 0x0
+	s_load_dwordx8 s[4:11], s[0:1], 0x8
+	s_waitcnt lgkmcnt(0)
+	s_branch .LBB0_0
+.Ltmp0:
+	.p2align	8
+.LBB0_0:
+; Stage the vector with an XOR layout that separates its two halves across LDS banks.
+v_lshlrev_b32 v3, 4, v0
+global_load_dwordx4 v[4:7], v3, s[4:5]
+v_and_b32 v21, 128, v0
+v_lshrrev_b32 v21, 1, v21
+v_xor_b32 v3, v21, v3
+s_waitcnt vmcnt(0)
+ds_write_b128 v3, v[4:7]
+s_waitcnt lgkmcnt(0)
+s_barrier
+; Each wave owns eight output rows and computes both column halves on diagonal blocks.
+s_lshl_b32 s8, s12, 5
+v_and_b32 v3, 7, v0
+v_lshrrev_b32 v21, 6, v0
+v_lshlrev_b32 v21, 3, v21
+v_add_u32 v3, v21, v3
+v_add_u32 v3, s8, v3
+v_lshlrev_b32 v1, 12, v3
+v_and_b32 v2, 8, v0
+v_lshlrev_b32 v2, 8, v2
+v_and_b32 v21, 48, v0
+v_lshlrev_b32 v21, 1, v21
+v_add_u32 v2, v21, v2
+v_add_u32 v1, v2, v1
+; Apply the same XOR layout to vector reads without changing matrix addresses.
+v_and_b32 v21, 2048, v2
+v_lshrrev_b32 v21, 5, v21
+v_xor_b32 v2, v21, v2
+v_mov_b32 v24, 0
+v_mov_b32 v25, 0
+v_mov_b32 v26, 0
+v_mov_b32 v27, 0
+v_mov_b32 v20, 127
+; Prime four matrix buffers and two vector buffers.
+global_load_dwordx4 v[4:7], v1, s[2:3]
+global_load_dwordx4 v[8:11], v1, s[2:3] offset:16
+global_load_dwordx4 v[12:15], v1, s[2:3] offset:128
+global_load_dwordx4 v[16:19], v1, s[2:3] offset:144
+global_load_dwordx4 v[28:31], v1, s[2:3] offset:256
+global_load_dwordx4 v[32:35], v1, s[2:3] offset:272
+global_load_dwordx4 v[36:39], v1, s[2:3] offset:384
+global_load_dwordx4 v[40:43], v1, s[2:3] offset:400
+ds_read_b128 v[44:47], v2
+ds_read_b128 v[48:51], v2 offset:16
+ds_read_b128 v[52:55], v2 offset:128
+ds_read_b128 v[56:59], v2 offset:144
+v_add_u32 v1, 512, v1
+v_add_u32 v2, 256, v2
+s_mov_b32 s9, 3
+; Refill matrix tiles four steps ahead and vector tiles two steps ahead.
+.Lswizzled_loop:
+s_waitcnt vmcnt(6) lgkmcnt(2)
+v_mfma_scale_f32_16x16x128_f8f6f4 v[24:27], v[4:11], v[44:51], v[24:27], v20, v20
+global_load_dwordx4 v[4:7], v1, s[2:3]
+global_load_dwordx4 v[8:11], v1, s[2:3] offset:16
+ds_read_b128 v[44:47], v2
+ds_read_b128 v[48:51], v2 offset:16
+s_waitcnt vmcnt(6) lgkmcnt(2)
+v_mfma_scale_f32_16x16x128_f8f6f4 v[24:27], v[12:19], v[52:59], v[24:27], v20, v20
+global_load_dwordx4 v[12:15], v1, s[2:3] offset:128
+global_load_dwordx4 v[16:19], v1, s[2:3] offset:144
+ds_read_b128 v[52:55], v2 offset:128
+ds_read_b128 v[56:59], v2 offset:144
+s_waitcnt vmcnt(6) lgkmcnt(2)
+v_mfma_scale_f32_16x16x128_f8f6f4 v[24:27], v[28:35], v[44:51], v[24:27], v20, v20
+global_load_dwordx4 v[28:31], v1, s[2:3] offset:256
+global_load_dwordx4 v[32:35], v1, s[2:3] offset:272
+ds_read_b128 v[44:47], v2 offset:256
+ds_read_b128 v[48:51], v2 offset:272
+s_waitcnt vmcnt(6) lgkmcnt(2)
+v_mfma_scale_f32_16x16x128_f8f6f4 v[24:27], v[36:43], v[52:59], v[24:27], v20, v20
+global_load_dwordx4 v[36:39], v1, s[2:3] offset:384
+global_load_dwordx4 v[40:43], v1, s[2:3] offset:400
+ds_read_b128 v[52:55], v2 offset:384
+ds_read_b128 v[56:59], v2 offset:400
+v_add_u32 v1, 512, v1
+v_add_u32 v2, 512, v2
+s_sub_u32 s9, s9, 1
+s_cmp_lg_u32 s9, 0
+s_cbranch_scc1 .Lswizzled_loop
+; Drain the last four tiles and avoid speculative loads past the column range.
+s_waitcnt vmcnt(6) lgkmcnt(2)
+v_mfma_scale_f32_16x16x128_f8f6f4 v[24:27], v[4:11], v[44:51], v[24:27], v20, v20
+ds_read_b128 v[44:47], v2
+ds_read_b128 v[48:51], v2 offset:16
+s_waitcnt vmcnt(4) lgkmcnt(2)
+v_mfma_scale_f32_16x16x128_f8f6f4 v[24:27], v[12:19], v[52:59], v[24:27], v20, v20
+ds_read_b128 v[52:55], v2 offset:128
+ds_read_b128 v[56:59], v2 offset:144
+s_waitcnt vmcnt(2) lgkmcnt(2)
+v_mfma_scale_f32_16x16x128_f8f6f4 v[24:27], v[28:35], v[44:51], v[24:27], v20, v20
+s_waitcnt vmcnt(0) lgkmcnt(0)
+v_mfma_scale_f32_16x16x128_f8f6f4 v[24:27], v[36:43], v[52:59], v[24:27], v20, v20
+; Respect MFMA result latency before exchanging diagonal blocks within the wave.
+s_nop 7
+v_xor_b32 v21, 40, v0
+v_and_b32 v21, 63, v21
+v_lshlrev_b32 v21, 2, v21
+ds_bpermute_b32 v4, v21, v24
+ds_bpermute_b32 v5, v21, v25
+ds_bpermute_b32 v6, v21, v26
+ds_bpermute_b32 v7, v21, v27
+s_waitcnt lgkmcnt(0)
+v_add_f32 v24, v24, v4
+v_add_f32 v25, v25, v5
+v_add_f32 v26, v26, v6
+v_add_f32 v27, v27, v7
+; Two lanes per wave pack and store four correctly rounded FP16 rows each.
+v_and_b32 v21, 47, v0
+v_cmp_eq_u32 vcc, 0, v21
+s_and_b64 exec, exec, vcc
+v_cvt_f16_f32 v4, v24
+v_cvt_f16_f32 v5, v25
+v_cvt_f16_f32 v6, v26
+v_cvt_f16_f32 v7, v27
+v_lshl_or_b32 v4, v5, 16, v4
+v_lshl_or_b32 v5, v7, 16, v6
+v_lshrrev_b32 v3, 6, v0
+v_lshlrev_b32 v3, 3, v3
+v_and_b32 v21, 16, v0
+v_lshrrev_b32 v21, 2, v21
+v_add_u32 v3, v21, v3
+v_add_u32 v3, s8, v3
+v_lshlrev_b32 v3, 1, v3
+global_store_dwordx2 v3, v[4:5], s[6:7]
+s_waitcnt vmcnt(0)
+s_endpgm
+	.section	.rodata,"a",@progbits
+	.p2align	6, 0x0
+	.amdhsa_kernel kernel
+		.amdhsa_group_segment_fixed_size 0
+		.amdhsa_private_segment_fixed_size 0
+		.amdhsa_kernarg_size 40
+		.amdhsa_user_sgpr_count 12
+		.amdhsa_user_sgpr_dispatch_ptr 0
+		.amdhsa_user_sgpr_queue_ptr 0
+		.amdhsa_user_sgpr_kernarg_segment_ptr 1
+		.amdhsa_user_sgpr_dispatch_id 0
+		.amdhsa_user_sgpr_kernarg_preload_length 10
+		.amdhsa_user_sgpr_kernarg_preload_offset 0
+		.amdhsa_user_sgpr_private_segment_size 0
+		.amdhsa_uses_dynamic_stack 0
+		.amdhsa_enable_private_segment 0
+		.amdhsa_system_sgpr_workgroup_id_x 1
+		.amdhsa_system_sgpr_workgroup_id_y 0
+		.amdhsa_system_sgpr_workgroup_id_z 0
+		.amdhsa_system_sgpr_workgroup_info 0
+		.amdhsa_system_vgpr_workitem_id 0
+		.amdhsa_next_free_vgpr 64
+		.amdhsa_next_free_sgpr 13
+		.amdhsa_accum_offset 64
+		.amdhsa_reserve_vcc 1
+		.amdhsa_reserve_xnack_mask 1
+		.amdhsa_float_round_mode_32 0
+		.amdhsa_float_round_mode_16_64 0
+		.amdhsa_float_denorm_mode_32 3
+		.amdhsa_float_denorm_mode_16_64 3
+		.amdhsa_dx10_clamp 1
+		.amdhsa_ieee_mode 1
+		.amdhsa_fp16_overflow 0
+		.amdhsa_tg_split 0
+		.amdhsa_exception_fp_ieee_invalid_op 0
+		.amdhsa_exception_fp_denorm_src 0
+		.amdhsa_exception_fp_ieee_div_zero 0
+		.amdhsa_exception_fp_ieee_overflow 0
+		.amdhsa_exception_fp_ieee_underflow 0
+		.amdhsa_exception_fp_ieee_inexact 0
+		.amdhsa_exception_int_div_zero 0
+	.end_amdhsa_kernel
+	.text
+.Lfunc_end0:
+	.size	kernel, .Lfunc_end0-kernel
+	.set kernel.num_vgpr, 64
+	.set kernel.num_agpr, 0
+	.set kernel.numbered_sgpr, 13
+	.set kernel.num_named_barrier, 0
+	.set kernel.private_seg_size, 0
+	.set kernel.uses_vcc, 1
+	.set kernel.uses_flat_scratch, 0
+	.set kernel.has_dyn_sized_stack, 0
+	.set kernel.has_recursion, 0
+	.set kernel.has_indirect_call, 0
+	.text
+	.p2alignl 6, 3212836864
+	.fill 256, 4, 3212836864
+	.text
+	.section	".note.GNU-stack","",@progbits
+	.amdgpu_metadata
+---
+amdhsa.kernels:
+  - .agpr_count:     0
+    .args:
+      - .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         24
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+    .group_segment_fixed_size: 0
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 40
+    .max_flat_workgroup_size: 256
+    .name:           kernel
+    .private_segment_fixed_size: 0
+    .sgpr_count:     19
+    .sgpr_spill_count: 0
+    .symbol:         kernel.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     64
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+amdhsa.target:   amdgcn-amd-amdhsa--gfx950
+amdhsa.version:
+  - 1
+  - 2
+...
+
+	.end_amdgpu_metadata

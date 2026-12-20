@@ -1,0 +1,85 @@
+{
+  "iteration": 1,
+  "try": 0,
+  "candidate_index": 1,
+  "prompt_name": "candidate",
+  "candidate": {
+    "ptx": "\t.amdgcn_target \"amdgcn-amd-amdhsa--gfx950\"\n\t.amdhsa_code_object_version 5\n\t.text\n\t.globl\tkernel\n\t.p2align\t8\n\t.type\tkernel,@function\nkernel:\n.Lfunc_begin0:\n\ts_load_dwordx2 s[2:3], s[0:1], 0x0\n\ts_load_dwordx8 s[4:11], s[0:1], 0x8\n\ts_waitcnt lgkmcnt(0)\n\ts_branch .LBB0_0\n.Ltmp0:\n\t.p2align\t8\n.LBB0_0:\n; Four full waves process adjacent pairs; the other waves exit.\nv_cmp_gt_u32 vcc, 256, v0\ns_and_b64 exec, exec, vcc\ns_cbranch_execz .Lpair_done\ns_lshl_b32 s12, s12, 10\nv_lshlrev_b32 v0, 2, v0\nv_add_u32 v0, s12, v0\n; Dword operations cover exactly the original two adjacent halves.\nglobal_load_dword v1, v0, s[2:3]\nglobal_load_dword v2, v0, s[4:5]\ns_waitcnt vmcnt(0)\nv_lshrrev_b32 v4, 16, v1\nv_lshrrev_b32 v5, 16, v2\nv_cvt_f32_f16 v1, v1\nv_cvt_f32_f16 v2, v2\nv_cvt_f32_f16 v4, v4\nv_cvt_f32_f16 v5, v5\n; Evaluate each half independently with the original FP32 arithmetic.\nv_mul_f32 v3, 0xbfb8aa3b, v1\nv_mul_f32 v6, 0xbfb8aa3b, v4\nv_exp_f32 v3, v3\nv_exp_f32 v6, v6\ns_nop 7\nv_add_f32 v3, 1.0, v3\nv_add_f32 v6, 1.0, v6\nv_rcp_f32 v3, v3\nv_rcp_f32 v6, v6\ns_nop 7\nv_mul_f32 v1, v1, v3\nv_mul_f32 v4, v4, v6\nv_mul_f32 v1, v1, v2\nv_mul_f32 v4, v4, v5\nv_cvt_f16_f32 v1, v1\nv_cvt_f16_f32 v4, v4\nv_and_b32 v1, 0xffff, v1\nv_lshl_or_b32 v1, v4, 16, v1\nglobal_store_dword v0, v1, s[6:7]\ns_waitcnt vmcnt(0)\n.Lpair_done:\ns_endpgm\n\t.section\t.rodata,\"a\",@progbits\n\t.p2align\t6, 0x0\n\t.amdhsa_kernel kernel\n\t\t.amdhsa_group_segment_fixed_size 0\n\t\t.amdhsa_private_segment_fixed_size 0\n\t\t.amdhsa_kernarg_size 40\n\t\t.amdhsa_user_sgpr_count 12\n\t\t.amdhsa_user_sgpr_dispatch_ptr 0\n\t\t.amdhsa_user_sgpr_queue_ptr 0\n\t\t.amdhsa_user_sgpr_kernarg_segment_ptr 1\n\t\t.amdhsa_user_sgpr_dispatch_id 0\n\t\t.amdhsa_user_sgpr_kernarg_preload_length 10\n\t\t.amdhsa_user_sgpr_kernarg_preload_offset 0\n\t\t.amdhsa_user_sgpr_private_segment_size 0\n\t\t.amdhsa_uses_dynamic_stack 0\n\t\t.amdhsa_enable_private_segment 0\n\t\t.amdhsa_system_sgpr_workgroup_id_x 1\n\t\t.amdhsa_system_sgpr_workgroup_id_y 0\n\t\t.amdhsa_system_sgpr_workgroup_id_z 0\n\t\t.amdhsa_system_sgpr_workgroup_info 0\n\t\t.amdhsa_system_vgpr_workitem_id 0\n\t\t.amdhsa_next_free_vgpr 9\n\t\t.amdhsa_next_free_sgpr 13\n\t\t.amdhsa_accum_offset 12\n\t\t.amdhsa_reserve_vcc 1\n\t\t.amdhsa_reserve_xnack_mask 1\n\t\t.amdhsa_float_round_mode_32 0\n\t\t.amdhsa_float_round_mode_16_64 0\n\t\t.amdhsa_float_denorm_mode_32 3\n\t\t.amdhsa_float_denorm_mode_16_64 3\n\t\t.amdhsa_dx10_clamp 1\n\t\t.amdhsa_ieee_mode 1\n\t\t.amdhsa_fp16_overflow 0\n\t\t.amdhsa_tg_split 0\n\t\t.amdhsa_exception_fp_ieee_invalid_op 0\n\t\t.amdhsa_exception_fp_denorm_src 0\n\t\t.amdhsa_exception_fp_ieee_div_zero 0\n\t\t.amdhsa_exception_fp_ieee_overflow 0\n\t\t.amdhsa_exception_fp_ieee_underflow 0\n\t\t.amdhsa_exception_fp_ieee_inexact 0\n\t\t.amdhsa_exception_int_div_zero 0\n\t.end_amdhsa_kernel\n\t.text\n.Lfunc_end0:\n\t.size\tkernel, .Lfunc_end0-kernel\n\t.set kernel.num_vgpr, 9\n\t.set kernel.num_agpr, 0\n\t.set kernel.numbered_sgpr, 13\n\t.set kernel.num_named_barrier, 0\n\t.set kernel.private_seg_size, 0\n\t.set kernel.uses_vcc, 1\n\t.set kernel.uses_flat_scratch, 0\n\t.set kernel.has_dyn_sized_stack, 0\n\t.set kernel.has_recursion, 0\n\t.set kernel.has_indirect_call, 0\n\t.text\n\t.p2alignl 6, 3212836864\n\t.fill 256, 4, 3212836864\n\t.text\n\t.section\t\".note.GNU-stack\",\"\",@progbits\n\t.amdgpu_metadata\n---\namdhsa.kernels:\n  - .agpr_count:     0\n    .args:\n      - .address_space:  global\n        .offset:         0\n        .size:           8\n        .value_kind:     global_buffer\n      - .address_space:  global\n        .offset:         8\n        .size:           8\n        .value_kind:     global_buffer\n      - .address_space:  global\n        .offset:         16\n        .size:           8\n        .value_kind:     global_buffer\n      - .address_space:  global\n        .offset:         24\n        .size:           8\n        .value_kind:     global_buffer\n      - .address_space:  global\n        .offset:         32\n        .size:           8\n        .value_kind:     global_buffer\n    .group_segment_fixed_size: 0\n    .kernarg_segment_align: 8\n    .kernarg_segment_size: 40\n    .max_flat_workgroup_size: 512\n    .name:           kernel\n    .private_segment_fixed_size: 0\n    .sgpr_count:     19\n    .sgpr_spill_count: 0\n    .symbol:         kernel.kd\n    .uniform_work_group_size: 1\n    .uses_dynamic_stack: false\n    .vgpr_count:     9\n    .vgpr_spill_count: 0\n    .wavefront_size: 64\namdhsa.target:   amdgcn-amd-amdhsa--gfx950\namdhsa.version:\n  - 1\n  - 2\n...\n\n\t.end_amdgpu_metadata\n",
+    "num_threads_x": 512,
+    "num_threads_y": 1,
+    "num_threads_z": 1,
+    "difficulties": [
+      "Only work-items 0–255 access memory, each processing two adjacent elements.",
+      "Preserved independent FP32 arithmetic, FP16 rounding, the 40-byte argument layout, and zero LDS.",
+      "Fastest verified variant uses interleaved arithmetic and fused packing; repeated P50 was 0.006521 ms, with clean wait checks."
+    ]
+  },
+  "evaluation": {
+    "kernel_name": "SwiGLUFloat16Kernel",
+    "git_commit_hash": "da4f3b45206cb8fb29f534c107461340ef68d1d0",
+    "compiles": true,
+    "correct": true,
+    "message": "Compiled, passed correctness, benchmarked successfully",
+    "triton_p20": 0.0065608201175928115,
+    "triton_p50": 0.00667282004840672,
+    "triton_p80": 0.006803280059248209,
+    "triton_p90": 0.006950459945946932,
+    "triton_p95": 0.007450352984480559,
+    "triton_p99": 0.010681067748554048,
+    "p20": 0.006441640127450228,
+    "p50": 0.006519999820739031,
+    "p80": 0.006622091945260763,
+    "p90": 0.006759279873222113,
+    "p95": 0.007263280060142279,
+    "p99": 0.010325682390853762,
+    "speedup_vs_triton": 1.0234386858695292,
+    "compile_error": "",
+    "timing_error": "",
+    "ncu_report": {},
+    "sanitizer_report": {
+      "tool": "rocjitsu",
+      "available": true,
+      "clean": true,
+      "reports": [
+        {
+          "tool": "rj_waitcheck",
+          "available": true,
+          "target": "gfx950",
+          "returncode": 0,
+          "clean": true,
+          "kernels_analyzed": 1,
+          "error_count": 0
+        }
+      ]
+    },
+    "volta_report": {},
+    "verifier_report": {
+      "status": "passed",
+      "seed": 42,
+      "iteration": 999
+    },
+    "passed": true
+  },
+  "autotune_metrics": {
+    "operator": "SwiGLUFloat16Kernel",
+    "constexpr_values": {
+      "BLOCK_SIZE": 512
+    },
+    "selected_config": {
+      "block_size": 512,
+      "num_warps": 8
+    },
+    "tuning_result": {
+      "parameters": {
+        "block_size": 512,
+        "num_warps": 8
+      },
+      "latency_ms": 0.006841607501272308,
+      "evaluated_configurations": 21,
+      "rejected_configurations": 0
+    }
+  },
+  "gpu_type": "AMD Instinct MI350X",
+  "run_cost_usd_so_far": 0.900426,
+  "source": "output_traces/mi350x/261219145732_SwiGLUFloat16Kernel_gpt-6-astra_medium/iteration_001_candidate_01_try_00_candidate_speedup_vs_triton_1.0234x.json"
+}

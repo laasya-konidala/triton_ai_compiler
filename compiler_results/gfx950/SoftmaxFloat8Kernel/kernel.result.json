@@ -1,0 +1,127 @@
+{
+  "iteration": 1,
+  "try": 0,
+  "candidate_index": 1,
+  "prompt_name": "candidate",
+  "candidate": {
+    "ptx": "\t.amdgcn_target \"amdgcn-amd-amdhsa--gfx950\"\n\t.amdhsa_code_object_version 5\n\t.text\n\t.globl\tkernel\n\t.p2align\t8\n\t.type\tkernel,@function\nkernel:\n.Lfunc_begin0:\n\ts_load_dwordx2 s[2:3], s[0:1], 0x0\n\ts_load_dwordx8 s[4:11], s[0:1], 0x8\n\ts_load_dwordx2 s[12:13], s[0:1], 0x28\n\ts_load_dword s14, s[0:1], 0x30\n\ts_waitcnt lgkmcnt(0)\n\ts_branch .LBB0_0\n.Ltmp0:\n\t.p2align\t8\n.LBB0_0:\n; Each wave handles its own row, with four adjacent columns per lane.\ns_lshl_b32 s15, s15, 2\ns_cmp_ge_u32 s15, s8\ns_cbranch_scc1 .Ldone\nv_readfirstlane_b32 s16, v0\ns_lshr_b32 s16, s16, 6\ns_add_u32 s15, s15, s16\ns_cmp_ge_u32 s15, s8\ns_cbranch_scc1 .Ldone\ns_lshl_b32 s14, s14, 2\ns_lshl_b32 s7, s7, 1\ns_mov_b32 s24, 0x3fb8aa3b\nv_and_b32 v0, 63, v0\nv_lshlrev_b32 v14, 2, v0\nv_lshlrev_b32 v15, 3, v0\n.Lrow:\n; Stream four FP8 columns per lane and form the output row address.\ns_mul_i32 s16, s15, s6\ns_add_u32 s18, s4, s16\ns_addc_u32 s19, s5, 0\nglobal_load_dword v1, v14, s[18:19] nt\ns_mul_i32 s17, s15, s7\ns_add_u32 s20, s2, s17\ns_addc_u32 s21, s3, 0\ns_waitcnt vmcnt(0)\nv_cvt_pk_f32_fp8 v[2:3], v1 src0_sel:WORD_0\nv_cvt_pk_f32_fp8 v[4:5], v1 src0_sel:WORD_1\n; Reduce the four local values and then the full wave maximum.\nv_max_f32 v7, v2, v3\nv_max3_f32 v7, v7, v4, v5\ns_nop 1\nv_max_f32 v7, v7, v7 row_shr:8 row_mask:0xf bank_mask:0xf bound_ctrl:1\ns_nop 1\nv_max_f32 v7, v7, v7 row_shr:4 row_mask:0xf bank_mask:0xf bound_ctrl:1\ns_nop 1\nv_max_f32 v7, v7, v7 row_shr:2 row_mask:0xf bank_mask:0xf bound_ctrl:1\ns_nop 1\nv_max_f32 v7, v7, v7 row_shr:1 row_mask:0xf bank_mask:0xf bound_ctrl:1\ns_nop 1\nv_max_f32 v7, v7, v7 row_bcast:15 row_mask:0xa bank_mask:0xf\ns_nop 1\nv_max_f32 v7, v7, v7 row_bcast:31 row_mask:0xc bank_mask:0xf\nv_readlane_b32 s16, v7, 63\n; Subtract the maximum and evaluate the four exponentials in FP32.\nv_pk_add_f32 v[2:3], v[2:3], s[16:17] op_sel_hi:[1,0] neg_lo:[0,1] neg_hi:[0,1]\nv_pk_add_f32 v[4:5], v[4:5], s[16:17] op_sel_hi:[1,0] neg_lo:[0,1] neg_hi:[0,1]\nv_pk_mul_f32 v[2:3], v[2:3], s[24:25] op_sel_hi:[1,0]\nv_pk_mul_f32 v[4:5], v[4:5], s[24:25] op_sel_hi:[1,0]\nv_exp_f32 v2, v2\nv_exp_f32 v3, v3\nv_exp_f32 v4, v4\nv_exp_f32 v5, v5\n; Prepare the next loop condition while the last exponential completes.\ns_add_u32 s15, s15, s14\ns_cmp_lt_u32 s15, s8\n; Reduce all 256 exponentials into the row denominator.\nv_pk_add_f32 v[6:7], v[2:3], v[4:5]\nv_add_f32 v7, v6, v7\ns_nop 1\nv_add_f32 v7, v7, v7 row_shr:8 row_mask:0xf bank_mask:0xf bound_ctrl:1\ns_nop 1\nv_add_f32 v7, v7, v7 row_shr:4 row_mask:0xf bank_mask:0xf bound_ctrl:1\ns_nop 1\nv_add_f32 v7, v7, v7 row_shr:2 row_mask:0xf bank_mask:0xf bound_ctrl:1\ns_nop 1\nv_add_f32 v7, v7, v7 row_shr:1 row_mask:0xf bank_mask:0xf bound_ctrl:1\ns_nop 1\nv_add_f32 v7, v7, v7 row_bcast:15 row_mask:0xa bank_mask:0xf\ns_nop 1\nv_add_f32 v7, v7, v7 row_bcast:31 row_mask:0xc bank_mask:0xf\nv_readlane_b32 s16, v7, 63\nv_rcp_f32 v8, s16\ns_nop 1\n; Normalize FP32 pairs and pack round-to-nearest FP16 outputs.\nv_pk_mul_f32 v[2:3], v[2:3], v[8:9] op_sel_hi:[1,0]\nv_pk_mul_f32 v[4:5], v[4:5], v[8:9] op_sel_hi:[1,0]\nv_cvt_f16_f32 v6, v2\nv_cvt_f16_f32 v7, v4\nv_cvt_f16_f32_sdwa v6, v3 dst_sel:WORD_1 dst_unused:UNUSED_PRESERVE src0_sel:DWORD\nv_cvt_f16_f32_sdwa v7, v5 dst_sel:WORD_1 dst_unused:UNUSED_PRESERVE src0_sel:DWORD\nglobal_store_dwordx2 v15, v[6:7], s[20:21] nt\ns_cbranch_scc1 .Lrow\n.Ldone:\ns_endpgm\n\t.section\t.rodata,\"a\",@progbits\n\t.p2align\t6, 0x0\n\t.amdhsa_kernel kernel\n\t\t.amdhsa_group_segment_fixed_size 0\n\t\t.amdhsa_private_segment_fixed_size 0\n\t\t.amdhsa_kernarg_size 304\n\t\t.amdhsa_user_sgpr_count 15\n\t\t.amdhsa_user_sgpr_dispatch_ptr 0\n\t\t.amdhsa_user_sgpr_queue_ptr 0\n\t\t.amdhsa_user_sgpr_kernarg_segment_ptr 1\n\t\t.amdhsa_user_sgpr_dispatch_id 0\n\t\t.amdhsa_user_sgpr_kernarg_preload_length 13\n\t\t.amdhsa_user_sgpr_kernarg_preload_offset 0\n\t\t.amdhsa_user_sgpr_private_segment_size 0\n\t\t.amdhsa_uses_dynamic_stack 0\n\t\t.amdhsa_enable_private_segment 0\n\t\t.amdhsa_system_sgpr_workgroup_id_x 1\n\t\t.amdhsa_system_sgpr_workgroup_id_y 0\n\t\t.amdhsa_system_sgpr_workgroup_id_z 0\n\t\t.amdhsa_system_sgpr_workgroup_info 0\n\t\t.amdhsa_system_vgpr_workitem_id 0\n\t\t.amdhsa_next_free_vgpr 18\n\t\t.amdhsa_next_free_sgpr 29\n\t\t.amdhsa_accum_offset 20\n\t\t.amdhsa_reserve_vcc 1\n\t\t.amdhsa_reserve_xnack_mask 1\n\t\t.amdhsa_float_round_mode_32 0\n\t\t.amdhsa_float_round_mode_16_64 0\n\t\t.amdhsa_float_denorm_mode_32 3\n\t\t.amdhsa_float_denorm_mode_16_64 3\n\t\t.amdhsa_dx10_clamp 1\n\t\t.amdhsa_ieee_mode 1\n\t\t.amdhsa_fp16_overflow 0\n\t\t.amdhsa_tg_split 0\n\t\t.amdhsa_exception_fp_ieee_invalid_op 0\n\t\t.amdhsa_exception_fp_denorm_src 0\n\t\t.amdhsa_exception_fp_ieee_div_zero 0\n\t\t.amdhsa_exception_fp_ieee_overflow 0\n\t\t.amdhsa_exception_fp_ieee_underflow 0\n\t\t.amdhsa_exception_fp_ieee_inexact 0\n\t\t.amdhsa_exception_int_div_zero 0\n\t.end_amdhsa_kernel\n\t.text\n.Lfunc_end0:\n\t.size\tkernel, .Lfunc_end0-kernel\n\t.set kernel.num_vgpr, 18\n\t.set kernel.num_agpr, 0\n\t.set kernel.numbered_sgpr, 29\n\t.set kernel.num_named_barrier, 0\n\t.set kernel.private_seg_size, 0\n\t.set kernel.uses_vcc, 1\n\t.set kernel.uses_flat_scratch, 0\n\t.set kernel.has_dyn_sized_stack, 0\n\t.set kernel.has_recursion, 0\n\t.set kernel.has_indirect_call, 0\n\t.text\n\t.p2alignl 6, 3212836864\n\t.fill 256, 4, 3212836864\n\t.text\n\t.section\t\".note.GNU-stack\",\"\",@progbits\n\t.amdgpu_metadata\n---\namdhsa.kernels:\n  - .agpr_count:     0\n    .args:\n      - .address_space:  global\n        .offset:         0\n        .size:           8\n        .value_kind:     global_buffer\n      - .address_space:  global\n        .offset:         8\n        .size:           8\n        .value_kind:     global_buffer\n      - .offset:         16\n        .size:           4\n        .value_kind:     by_value\n      - .offset:         20\n        .size:           4\n        .value_kind:     by_value\n      - .offset:         24\n        .size:           4\n        .value_kind:     by_value\n      - .offset:         28\n        .size:           4\n        .value_kind:     by_value\n      - .address_space:  global\n        .offset:         32\n        .size:           8\n        .value_kind:     global_buffer\n      - .address_space:  global\n        .offset:         40\n        .size:           8\n        .value_kind:     global_buffer\n      - .offset:         48\n        .size:           4\n        .value_kind:     hidden_block_count_x\n      - .offset:         52\n        .size:           4\n        .value_kind:     hidden_block_count_y\n      - .offset:         56\n        .size:           4\n        .value_kind:     hidden_block_count_z\n      - .offset:         60\n        .size:           2\n        .value_kind:     hidden_group_size_x\n      - .offset:         62\n        .size:           2\n        .value_kind:     hidden_group_size_y\n      - .offset:         64\n        .size:           2\n        .value_kind:     hidden_group_size_z\n      - .offset:         66\n        .size:           2\n        .value_kind:     hidden_remainder_x\n      - .offset:         68\n        .size:           2\n        .value_kind:     hidden_remainder_y\n      - .offset:         70\n        .size:           2\n        .value_kind:     hidden_remainder_z\n      - .offset:         88\n        .size:           8\n        .value_kind:     hidden_global_offset_x\n      - .offset:         96\n        .size:           8\n        .value_kind:     hidden_global_offset_y\n      - .offset:         104\n        .size:           8\n        .value_kind:     hidden_global_offset_z\n      - .offset:         112\n        .size:           2\n        .value_kind:     hidden_grid_dims\n      - .offset:         168\n        .size:           4\n        .value_kind:     hidden_dynamic_lds_size\n    .group_segment_fixed_size: 0\n    .kernarg_segment_align: 8\n    .kernarg_segment_size: 304\n    .max_flat_workgroup_size: 256\n    .name:           kernel\n    .private_segment_fixed_size: 0\n    .sgpr_count:     35\n    .sgpr_spill_count: 0\n    .symbol:         kernel.kd\n    .uniform_work_group_size: 1\n    .uses_dynamic_stack: false\n    .vgpr_count:     18\n    .vgpr_spill_count: 0\n    .wavefront_size: 64\namdhsa.target:   amdgcn-amd-amdhsa--gfx950\namdhsa.version:\n  - 1\n  - 2\n...\n\n\t.end_amdgpu_metadata\n",
+    "num_threads_x": 256,
+    "num_threads_y": 1,
+    "num_threads_z": 1,
+    "difficulties": []
+  },
+  "evaluation": {
+    "kernel_name": "SoftmaxFloat8Kernel",
+    "git_commit_hash": "da4f3b45206cb8fb29f534c107461340ef68d1d0",
+    "compiles": true,
+    "correct": true,
+    "message": "Compiled, passed correctness, benchmarked successfully",
+    "triton_p20": 0.00839999970048666,
+    "triton_p50": 0.008521779738366604,
+    "triton_p80": 0.008677659966051578,
+    "triton_p90": 0.008811472065746784,
+    "triton_p95": 0.009364105690270663,
+    "triton_p99": 0.01241788682155311,
+    "p20": 0.006519999820739031,
+    "p50": 0.0065640001092106106,
+    "p80": 0.0066825000382959845,
+    "p90": 0.006832139939069748,
+    "p95": 0.00725042811455205,
+    "p99": 0.010103706859983503,
+    "speedup_vs_triton": 1.2982601457316911,
+    "compile_error": "",
+    "timing_error": "",
+    "ncu_report": {},
+    "sanitizer_report": {
+      "tool": "rocjitsu",
+      "available": true,
+      "clean": true,
+      "reports": [
+        {
+          "tool": "rj_waitcheck",
+          "available": true,
+          "target": "gfx950",
+          "returncode": 0,
+          "clean": true,
+          "kernels_analyzed": 1,
+          "error_count": 0,
+          "counter_parity": []
+        },
+        {
+          "tool": "rocjitsu race",
+          "lds_waw": true,
+          "returncode": 0,
+          "clean": true,
+          "dispatched": true
+        }
+      ]
+    },
+    "volta_report": {},
+    "verifier_report": {
+      "status": "passed",
+      "seed": 42,
+      "iteration": 999
+    },
+    "passed": true,
+    "rocprof_report": {
+      "available": true,
+      "kernel": "kernel",
+      "summary": {
+        "LDS_Block_Size": 0,
+        "Scratch_Size": 0,
+        "VGPR_Count": 12,
+        "Accum_VGPR_Count": 0,
+        "SGPR_Count": 48,
+        "duration_ns": 3440,
+        "Grid_Size": [
+          1048576,
+          1,
+          1
+        ],
+        "Workgroup_Size": [
+          256,
+          1,
+          1
+        ]
+      },
+      "metrics": {
+        "GRBM_GUI_ACTIVE": 216336.0,
+        "SQ_INSTS_LDS": 0.0,
+        "SQ_INSTS_MFMA": 0.0,
+        "SQ_INSTS_SALU": 90112.0,
+        "SQ_INSTS_VALU": 159744.0,
+        "SQ_INSTS_VMEM": 8192.0,
+        "SQ_WAIT_ANY": 2872898.0,
+        "SQ_WAVES": 16384.0,
+        "SQ_WAVE_CYCLES": 3576772.0,
+        "TCC_HIT_sum": 19600.0,
+        "TCC_MISS_sum": 24712.0,
+        "TCP_TOTAL_READ_sum": 65536.0,
+        "TCP_TOTAL_WRITE_sum": 262144.0
+      }
+    }
+  },
+  "autotune_metrics": {
+    "operator": "SoftmaxFloat8Kernel",
+    "constexpr_values": {
+      "BLOCK_SIZE": 256,
+      "num_stages": 2
+    },
+    "selected_config": {
+      "num_warps": 4,
+      "num_stages": 2
+    },
+    "tuning_result": {
+      "parameters": {
+        "num_warps": 4,
+        "num_stages": 2
+      },
+      "latency_ms": 0.008583017707576412,
+      "evaluated_configurations": 6,
+      "rejected_configurations": 0
+    }
+  },
+  "gpu_type": "AMD Instinct MI350X",
+  "run_cost_usd_so_far": 4.356399,
+  "source": "output_traces/mi350x/261219225258_SoftmaxFloat8Kernel_gpt-6-astra_max/iteration_001_candidate_01_try_00_candidate_speedup_vs_triton_1.2983x.json"
+}
