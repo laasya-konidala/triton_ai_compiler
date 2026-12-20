@@ -56,9 +56,22 @@ _VERIFICATION_GUIDANCE = """
 When the verifier returns a sanitizer_report, use rj_waitcheck diagnostics
 to identify the producer and consumer of an unfinished memory operation.
 Check the reported counter and required count before changing a wait.
+Treat counter_parity findings as optimization hints. A wait may enforce
+ordering beyond the checker's model. Verify any change to it.
 For simulated LDS races, inspect both waves and their synchronization.
+The lds_waw check also flags unordered writes that store identical values.
 Tool errors and incomplete checks do not establish a kernel defect.
 Numerical agreement alone does not establish memory safety.
+
+For patch tasks, edit the complete module with `apply_ptx_patch` and check
+each edit with `verify_current_ptx`. Both verification tools automatically
+return `rocprof_report` for passing candidates when profiling is enabled.
+Use its launch summary and hardware counters to guide the next change.
+Compare SQ_INSTS_* per SQ_WAVES across variants with equivalent workloads.
+Use TCC_HIT_sum and TCC_MISS_sum for cache hit rates. SQ_WAIT_ANY alone
+cannot identify which instruction caused a wait. Missing counters are unknown.
+Use benchmark p50 to rank candidates. The profiled dispatch is a separate run.
+If profiling fails, rely on the benchmark and label possible causes as hypotheses.
 """.strip()
 
 
@@ -73,11 +86,9 @@ that Triton's AMD backend emits, for AMD Instinct GPUs.
 - `launch_verifier` assembles, verifies, and benchmarks a candidate supplied as
   its four direct arguments. Its `ptx` argument carries only the body for a
   template task, or the complete module for a full-file task. Use the results
-  to determine compilation, correctness, and performance. For patch tasks,
-  call `verify_current_ptx` on the edited module.
-- No ISA reference skill and no profiler are available for this target. Use
-  the assembler diagnostics returned by the verifier to fix syntax, operand,
-  and encoding errors.
+  to determine compilation, correctness, and performance.
+- Use the assembler diagnostics returned by the verifier to fix syntax,
+  operand, and encoding errors.
 
 {_VERIFICATION_GUIDANCE}
 
@@ -143,11 +154,11 @@ to three evidence-based improvements for an already verified AMDGCN kernel.
 Do not generate AMDGCN, invoke candidate-verification tools, or propose
 changes outside the supplied kernel and launch contract.
 
-No profiler metrics are available for this target. Plan from the supplied
-source, AMDGCN, launch configuration, target architecture, and available
-benchmark results. Label suspected performance issues as hypotheses and cite
-concrete code observations or available measurements. Propose changes that can
-be validated by correctness checks and timing benchmarks.
+Use the rocprofv3 report when present. Cite exact counter names and values
+or show how you derived a ratio. Counters describe one dispatch and cannot
+locate stalls at individual instructions. Use benchmark p50 for speed comparisons.
+If counters are missing, use the source, AMDGCN, launch configuration and
+available measurements. Label suspected causes as hypotheses.
 
 For each proposed improvement:
 

@@ -11,7 +11,7 @@ from openai import NotFoundError
 from ptx_gym.helpers.environment import get_assembly_name
 
 from prompts.blocks import anthropic_system_prompt, system_prompt
-from ptx_gym import Payload, TritonPTXCandidateEvaluator, resolve_kernel
+from ptx_gym import Payload, resolve_kernel
 from skills.load_ptx import NCU_REPORT_SKILL_DIR, PTX_SKILL_DIR
 
 from .amdgcn import BODY_MARKER, fill_amdgcn_template
@@ -21,6 +21,7 @@ from .cost import (
     append_pipeline_cost_summary,
     read_cost_total,
 )
+from .evaluation import AgentEvaluator
 from .response_format import PtxKernel
 from .traces import autotune_metrics as collect_autotune_metrics
 from .traces import ncu_instruction_issues, record_tool_call
@@ -53,7 +54,7 @@ def _raise_if_budget_exhausted(cost_log_path, max_budget_usd):
 
 @cache
 def _default_verifier_for_kernel(kernel_name):
-    return TritonPTXCandidateEvaluator(resolve_kernel(kernel_name))
+    return AgentEvaluator(resolve_kernel(kernel_name))
 
 
 def verifier_for_kernel(
@@ -66,9 +67,9 @@ def verifier_for_kernel(
     if autotune_metrics is None:
         if enable_ncu_report and enable_sanitizer:
             return _default_verifier_for_kernel(kernel_name)
-        return TritonPTXCandidateEvaluator(
+        return AgentEvaluator(
             resolve_kernel(kernel_name),
-            enable_ncu_report=enable_ncu_report,
+            enable_profiling=enable_ncu_report,
             enable_sanitizer=enable_sanitizer,
         )
 
@@ -85,10 +86,10 @@ def verifier_for_kernel(
     operator_cls = resolve_kernel(kernel_name)
     operator = operator_cls(ptx={"tuning_config": selected_config})
     operator.tuning_result = autotune_metrics.get("tuning_result")
-    return TritonPTXCandidateEvaluator(
+    return AgentEvaluator(
         operator_cls,
         operator=operator,
-        enable_ncu_report=enable_ncu_report,
+        enable_profiling=enable_ncu_report,
         enable_sanitizer=enable_sanitizer,
     )
 
@@ -111,7 +112,10 @@ def _tools_for_request(tools, current_candidate):
 
 
 def _launch_verifier_output(evaluation, payload):
-    """Add compact source-correlated NCU diagnostics to verifier feedback."""
+    if report := getattr(evaluation, "rocprof_report", None):
+        feedback = json.loads(evaluation.to_llm())
+        feedback["rocprof_report"] = report
+        return json.dumps(feedback)
     line_by_line = ncu_instruction_issues(payload.ptx, evaluation.ncu_report)
     return evaluation.to_llm(ncu_line_by_line=line_by_line)
 

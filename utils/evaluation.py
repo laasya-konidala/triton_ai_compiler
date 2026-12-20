@@ -5,7 +5,32 @@ import weakref
 
 from ptx_gym.helpers.environment import get_assembly_name, is_amd_backend
 
+from ptx_gym import TritonPTXCandidateEvaluator
+
+from .rocprof import profile_amdgcn
+
 _CANDIDATES_BY_EVALUATION_ID = {}
+
+
+class AgentEvaluator(TritonPTXCandidateEvaluator):
+    def __init__(self, operator_cls, *, enable_profiling=True, **kwargs):
+        super().__init__(operator_cls, enable_ncu_report=enable_profiling, **kwargs)
+        self.enable_rocprof = self.amd and enable_profiling
+
+    def evaluate(self, payload):
+        evaluation = super().evaluate(payload)
+        if self.enable_rocprof and evaluation.passed:
+            evaluation.rocprof_report = profile_amdgcn(
+                self.kernel_name, payload, self.operator.best_config
+            )
+        return evaluation
+
+
+def evaluation_record(evaluation):
+    record = json.loads(evaluation.to_json())
+    if report := getattr(evaluation, "rocprof_report", None):
+        record["rocprof_report"] = report
+    return record
 
 
 def json_default(value):
@@ -104,6 +129,8 @@ def evaluation_summary(evaluation, *, include_ptx, include_ncu=True):
         )
     if evaluation.verifier_report:
         lines.extend(_json_section("Verifier Report", evaluation.verifier_report))
+    if report := getattr(evaluation, "rocprof_report", None):
+        lines.extend(_json_section("AMD rocprofv3 Report", report))
     if include_ncu and evaluation.ncu_report:
         ncu_report = evaluation.ncu_report
         ncu_status = {

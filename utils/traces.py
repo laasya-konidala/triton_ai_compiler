@@ -670,7 +670,7 @@ def record_generated_candidate(
         round_index=round_index,
         attempt_index=attempt_index,
         candidate_index=candidate_index,
-        speedup_vs_triton=evaluation.speedup_vs_triton,
+        speedup_vs_triton=evaluation["speedup_vs_triton"],
     )
     candidate_json = candidate.model_dump_json(exclude_none=False, indent=2)
     payload = {
@@ -679,7 +679,7 @@ def record_generated_candidate(
         "candidate_index": candidate_index,
         "prompt_name": prompt_name,
         "candidate": json.loads(candidate_json),
-        "evaluation": json.loads(evaluation.to_json(indent=2)),
+        "evaluation": evaluation,
         "autotune_metrics": autotune_metrics,
         "gpu_type": gpu_type(),
         "run_cost_usd_so_far": _run_cost_usd_so_far(trace_path),

@@ -1,5 +1,7 @@
 import json
 
+from ptx_gym.helpers.environment import is_amd_backend
+
 from utils.evaluation import (
     candidate_from_evaluation,
     evaluation_summary,
@@ -82,6 +84,24 @@ def _annotated_evaluation_summary(evaluation):
 
 @target_wording
 def build_improvement_prompt(prompt_sections, best_evaluation):
+    if is_amd_backend():
+        return f"""
+## Kernel Source, Constexpr Values, And Launch Contract
+
+{_improvement_context(prompt_sections)}
+
+## Current Best Verified Candidate
+
+{evaluation_summary(best_evaluation, include_ptx=True)}
+
+## Planning Task
+
+Rank one to three concrete AMDGCN changes by likely benefit. Support each
+idea with the supplied rocprofv3 metrics when available. Otherwise cite
+specific instructions or benchmark results and label hypotheses explicitly.
+Preserve the kernel arguments and launch contract. Avoid changes recorded
+in `; Tried optimization:` comments. Use the improvement-plan response schema.
+""".strip()
     if not _has_ncu_metrics(best_evaluation):
         return f"""
 ## Kernel Source, Constexpr Values, And Launch Contract

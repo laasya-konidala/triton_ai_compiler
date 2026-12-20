@@ -35,13 +35,18 @@ _MAX_FLAT_WORKGROUP_SIZE_PATTERN = re.compile(
 
 def build_openai_tools(skill_ids=None):
     assembly_name = get_assembly_name()
+    profiler = (
+        " On success, includes rocprof_report when profiling is enabled."
+        if is_amd_backend()
+        else ""
+    )
     tools = [
         {
             "type": "function",
             "name": "launch_verifier",
             "description": (
                 f"Compile, verify, and benchmark a {assembly_name} candidate. Use this "
-                "before returning any candidate."
+                f"before returning any candidate.{profiler}"
             ),
             "parameters": {
                 "type": "object",
@@ -92,7 +97,7 @@ def build_openai_tools(skill_ids=None):
             "name": "verify_current_ptx",
             "description": (
                 f"Compile, verify, and benchmark the current {assembly_name} file after "
-                "applying a patch."
+                f"applying a patch.{profiler}"
             ),
             "parameters": {
                 "type": "object",

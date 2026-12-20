@@ -29,6 +29,7 @@ from utils.assembly import assembly_extension
 from utils.cost import append_daily_cost_summary, read_cost_total
 from utils.evaluation import (
     candidate_from_evaluation,
+    evaluation_record,
     json_default,
     normalize_nested_json,
     register_evaluated_candidate,
@@ -116,18 +117,19 @@ def _evaluate_and_record(
         f"message={evaluated_candidate.message}",
         flush=True,
     )
+    record = evaluation_record(evaluated_candidate)
     responses.append(
         {
             "round_index": round_index,
             "candidate_index": candidate_index,
             "idea": idea,
-            "evaluation": json.loads(evaluated_candidate.to_json(indent=2)),
+            "evaluation": record,
         }
     )
     record_generated_candidate(
         trace_path,
         candidate,
-        evaluated_candidate,
+        record,
         prompt_name=prompt_name,
         round_index=round_index,
         attempt_index=attempt_index,
@@ -518,11 +520,13 @@ def run_agent_loop(
         )
     if is_amd_backend():
         disable_ncu_skill = disable_ptx_skill = True
-        disable_ncu_report = True
         if not prompt_only and not disable_sanitizer:
-            _, race = rocjitsu_tools()
-            checks = "rj_waitcheck + rocjitsu race" if race else "rj_waitcheck"
-            print(f"=== AMD verification enabled: {checks} ===", flush=True)
+            rocjitsu_tools()
+            print(
+                "=== AMD verification enabled: rj_waitcheck + counter parity "
+                "+ rocjitsu race (including LDS write-after-write) ===",
+                flush=True,
+            )
 
     trace_path = create_trace_directory(
         trace_path,
@@ -801,6 +805,8 @@ def run_agent_loop(
         final_payload["autotune_metrics"] = run_autotune_metrics
         if is_amd_backend():
             final_payload["sanitizer_report"] = best_evaluation.sanitizer_report
+            if report := getattr(best_evaluation, "rocprof_report", None):
+                final_payload["rocprof_report"] = report
         final_payload["gpu_type"] = gpu_type()
         final_payload["run_cost_usd_so_far"] = read_cost_total(
             trace_path / "prices.log"
@@ -858,9 +864,11 @@ def parse_args():
         help="Do not upload the Nsight Compute diagnosis skill to the provider.",
     )
     parser.add_argument(
+        "--disable-profiler",
         "--disable-ncu-report",
+        dest="disable_ncu_report",
         action="store_true",
-        help="Plan improvements without Nsight Compute profiling.",
+        help="Skip rocprofv3 on AMD or Nsight Compute on NVIDIA.",
     )
     parser.add_argument(
         "--disable-sanitizer",
