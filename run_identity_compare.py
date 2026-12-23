@@ -60,7 +60,7 @@ def main():
                     f"Triton did not produce AMD assembly for {args.kernel}."
                 )
             generated = kernel_class(
-                assembly={
+                amdgcn={
                     "amdgcn": generated_assembly,
                     "tuning_config": dict(baseline.best_config),
                 }
